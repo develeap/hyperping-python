@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from typing import Any
 
 import httpx
@@ -10,7 +12,13 @@ from pydantic import SecretStr
 
 from hyperping._version import __version__
 from hyperping.endpoints import MCP_URL
-from hyperping.exceptions import HyperpingAPIError, HyperpingAuthError
+from hyperping.exceptions import (
+    HyperpingAPIError,
+    HyperpingAuthError,
+    HyperpingNotFoundError,
+    HyperpingRateLimitError,
+    HyperpingValidationError,
+)
 
 _PROTOCOL_VERSION = "2025-03-26"
 
@@ -29,6 +37,7 @@ class McpTransport:
         api_key: str | SecretStr,
         base_url: str = MCP_URL,
         timeout: float = 30.0,
+        max_retries: int = 2,
     ) -> None:
         token = api_key.get_secret_value() if isinstance(api_key, SecretStr) else api_key
         self._url = base_url.rstrip("/")
@@ -42,10 +51,13 @@ class McpTransport:
         )
         self._initialized = False
         self._request_id = 0
+        self._lock = threading.Lock()
+        self._max_retries = max_retries
 
     def _next_id(self) -> int:
-        self._request_id += 1
-        return self._request_id
+        with self._lock:
+            self._request_id += 1
+            return self._request_id
 
     def _send_rpc(
         self,
@@ -66,6 +78,29 @@ class McpTransport:
             raise HyperpingAuthError("Invalid or expired API key")
         if resp.status_code == 202:
             return None  # Notification accepted
+        if resp.status_code == 404:
+            raise HyperpingNotFoundError(
+                "Resource not found",
+                status_code=404,
+            )
+        if resp.status_code == 429:
+            retry_after = None
+            raw = resp.headers.get("retry-after")
+            if raw:
+                try:
+                    retry_after = int(raw)
+                except ValueError:
+                    pass
+            raise HyperpingRateLimitError(
+                "Rate limit exceeded",
+                retry_after=retry_after,
+                status_code=429,
+            )
+        if resp.status_code in (400, 422):
+            raise HyperpingValidationError(
+                f"Validation error: HTTP {resp.status_code}",
+                status_code=resp.status_code,
+            )
         if resp.status_code != 200:
             raise HyperpingAPIError(
                 f"MCP server returned HTTP {resp.status_code}",
@@ -96,7 +131,8 @@ class McpTransport:
             },
         )
         self._send_rpc("notifications/initialized", is_notification=True)
-        self._initialized = True
+        with self._lock:
+            self._initialized = True
         return result.get("result", {}) if result else {}
 
     def call_tool(
@@ -108,14 +144,33 @@ class McpTransport:
 
         Auto-initializes on first call. Extracts and parses the JSON
         string from ``result.content[0].text``.
+
+        Retries automatically on transient server errors (HTTP 500, 502,
+        503, 504) up to ``max_retries`` times with exponential back-off.
         """
-        if not self._initialized:
+        with self._lock:
+            needs_init = not self._initialized
+        if needs_init:
             self.initialize()
 
-        result = self._send_rpc(
-            "tools/call",
-            {"name": tool_name, "arguments": arguments or {}},
-        )
+        last_exc: Exception | None = None
+        for attempt in range(self._max_retries + 1):
+            try:
+                result = self._send_rpc(
+                    "tools/call",
+                    {"name": tool_name, "arguments": arguments or {}},
+                )
+                break
+            except HyperpingAPIError as exc:
+                if exc.status_code and exc.status_code in (500, 502, 503, 504):
+                    last_exc = exc
+                    if attempt < self._max_retries:
+                        time.sleep(min(2**attempt, 10))
+                        continue
+                raise
+        else:
+            raise last_exc  # type: ignore[misc]
+
         if result is None:
             return None
 
