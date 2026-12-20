@@ -158,7 +158,10 @@ def main() -> int:
     not_found = sum(1 for r in results if r.status == 404)
     print()
     other_errors = fail_count - not_found
-    print(f"Total: {len(results)} | OK: {ok_count} | 404: {not_found} | Other errors: {other_errors}")
+    print(
+        f"Total: {len(results)} | OK: {ok_count} | 404: {not_found} "
+        f"| Other errors: {other_errors}"
+    )
 
     return 1 if fail_count > 0 else 0
 
