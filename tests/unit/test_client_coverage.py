@@ -68,7 +68,7 @@ class TestValidateConnection:
 
     @respx.mock
     def test_ping_timeout_wraps(self) -> None:
-        """ping() wraps httpx.TimeoutException."""
+        """ping() wraps httpx2.TimeoutException."""
         respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
             side_effect=httpcore2.ConnectTimeout("timed out")
         )
