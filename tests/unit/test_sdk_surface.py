@@ -1152,7 +1152,7 @@ class TestProtocolBaseClasses:
 
         proto = _AsyncClientProtocol()
         with pytest.raises(NotImplementedError, match="AsyncHyperpingClient"):
-            asyncio.get_event_loop().run_until_complete(proto._request("GET", "/test"))
+            asyncio.run(proto._request("GET", "/test"))
 
 
 # ==================== Deprecated aliases in hyperping.models ====================
