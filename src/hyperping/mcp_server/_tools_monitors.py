@@ -10,16 +10,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
-
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
+    from hyperping.mcp_server._compat import MCPServer
 
 
 def register_monitor_tools(
-    mcp: FastMCP,
+    mcp: MCPServer,
     client: HyperpingClient | AsyncHyperpingClient,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient | None,
 ) -> None:

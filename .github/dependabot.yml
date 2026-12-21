@@ -15,7 +15,3 @@ updates:
       interval: "weekly"
     commit-message:
       prefix: "chore"
-    ignore:
-      # mcp 2.x removed mcp.server.fastmcp; the MCP server is not ported yet.
-      - dependency-name: "mcp"
-        update-types: ["version-update:semver-major"]
