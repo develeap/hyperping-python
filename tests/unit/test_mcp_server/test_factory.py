@@ -24,10 +24,9 @@ def mock_mcp_client():
 
 class TestCreateServerFactory:
     def test_create_server_with_api_key(self):
-        """create_mcp_server with api_key creates a FastMCP server."""
-        from mcp.server.fastmcp import FastMCP
-
+        """create_mcp_server with api_key creates an MCP server."""
         from hyperping.mcp_server import create_mcp_server
+        from hyperping.mcp_server._compat import MCPServer
 
         with (
             patch("hyperping.client.HyperpingClient") as mock_client_cls,
@@ -37,25 +36,23 @@ class TestCreateServerFactory:
             mock_mcp_cls.return_value = MagicMock()
             server = create_mcp_server(api_key="sk_test")
 
-        assert isinstance(server, FastMCP)
+        assert isinstance(server, MCPServer)
 
     def test_create_server_with_client(self, mock_client, mock_mcp_client):
-        """create_mcp_server with pre-configured clients creates a FastMCP server."""
-        from mcp.server.fastmcp import FastMCP
-
+        """create_mcp_server with pre-configured clients creates an MCP server."""
         from hyperping.mcp_server import create_mcp_server
+        from hyperping.mcp_server._compat import MCPServer
 
         server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
-        assert isinstance(server, FastMCP)
+        assert isinstance(server, MCPServer)
 
     def test_create_server_with_mcp_client(self, mock_client, mock_mcp_client):
         """create_mcp_server accepts a pre-configured HyperpingMcpClient."""
-        from mcp.server.fastmcp import FastMCP
-
         from hyperping.mcp_server import create_mcp_server
+        from hyperping.mcp_server._compat import MCPServer
 
         server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
-        assert isinstance(server, FastMCP)
+        assert isinstance(server, MCPServer)
 
     def test_create_server_no_credentials_raises(self):
         """create_mcp_server without api_key or client raises ValueError."""
@@ -68,7 +65,15 @@ class TestCreateServerFactory:
         """create_mcp_server raises ImportError when mcp package is absent."""
         from hyperping.mcp_server import create_mcp_server
 
-        with patch.dict(sys.modules, {"mcp": None, "mcp.server": None, "mcp.server.fastmcp": None}):
+        blocked = {
+            "mcp": None,
+            "mcp.server": None,
+            "mcp.server.fastmcp": None,
+            "mcp.server.mcpserver": None,
+            # The shim may already be imported (and cached) by earlier tests.
+            "hyperping.mcp_server._compat": None,
+        }
+        with patch.dict(sys.modules, blocked):
             with pytest.raises(ImportError, match="mcp package"):
                 create_mcp_server(client=mock_client)
 
@@ -130,12 +135,11 @@ def mock_async_mcp_client():
 class TestCreateServerWithAsyncClient:
     def test_create_server_with_async_client(self, mock_async_client, mock_async_mcp_client):
         """create_mcp_server accepts AsyncHyperpingClient."""
-        from mcp.server.fastmcp import FastMCP
-
         from hyperping.mcp_server import create_mcp_server
+        from hyperping.mcp_server._compat import MCPServer
 
         server = create_mcp_server(client=mock_async_client, mcp_client=mock_async_mcp_client)
-        assert isinstance(server, FastMCP)
+        assert isinstance(server, MCPServer)
 
     def test_create_server_with_async_client_no_mcp_client(self, mock_async_client):
         """create_mcp_server with only async REST client skips observability."""

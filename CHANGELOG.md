@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Support for `mcp` 2.x in the `mcp-server` extra (range is now
+  `mcp>=1.27,<3`). `mcp` 2 renamed `FastMCP` to `MCPServer`; a small
+  compatibility shim (`hyperping.mcp_server._compat`) picks whichever the
+  installed SDK provides, so `mcp` 1.x keeps working. The public API of
+  `create_mcp_server` is unchanged.
+
+### Changed
+
+- Refreshed `uv.lock` (clears advisories on `opentelemetry-api` and in dev
+  tooling); development now runs against `mcp` 2.4 and `mypy` 2.5.
+
 ## [1.9.0] - 2026-07-14
 
 Corrective minor release. It renames the bundled console script (breaking) and

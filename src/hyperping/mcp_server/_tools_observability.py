@@ -12,14 +12,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
-
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.mcp_client import HyperpingMcpClient
+    from hyperping.mcp_server._compat import MCPServer
 
 
 def register_observability_tools(
-    mcp: FastMCP,
+    mcp: MCPServer,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient,
 ) -> None:
     """Register observability tools on *mcp*."""

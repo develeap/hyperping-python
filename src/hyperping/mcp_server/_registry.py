@@ -10,12 +10,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
-
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
+    from hyperping.mcp_server._compat import MCPServer
 
 _VALID_GROUPS: frozenset[str] = frozenset(
     {
@@ -31,7 +30,7 @@ _VALID_GROUPS: frozenset[str] = frozenset(
 
 
 def register_tools(
-    mcp: FastMCP,
+    mcp: MCPServer,
     client: HyperpingClient | AsyncHyperpingClient,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient | None,
     groups: list[str] | None,
@@ -39,7 +38,7 @@ def register_tools(
     """Register tool groups on *mcp*.
 
     Args:
-        mcp: FastMCP server instance.
+        mcp: MCPServer server instance.
         client: Hyperping REST client used by most tool groups.
         mcp_client: Hyperping MCP client used by the observability group.
             When ``None``, the observability group is silently skipped even

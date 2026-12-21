@@ -48,3 +48,21 @@ jobs:
           uv export --no-dev --no-emit-project --no-hashes \
             --format requirements.txt -o /tmp/runtime-requirements.txt
           uv run pip-audit -r /tmp/runtime-requirements.txt
+
+  mcp-v1-compat:
+    # The locked environment uses mcp 2.x. Keep the mcp 1.x path (still allowed
+    # by the `mcp>=1.27,<3` range) covered by the MCP server tests.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies with mcp 1.x
+        run: |
+          uv sync --all-extras
+          uv pip install "mcp>=1.27,<2"
+
+      - name: Test MCP server
+        run: uv run --no-sync pytest tests/unit/test_mcp_server --no-cov

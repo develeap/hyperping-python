@@ -32,7 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 cli = ["typer[all]>=0.12,<1.0"]
-mcp-server = ["mcp>=1.27,<2"]
+mcp-server = ["mcp>=1.27,<3"]
 otel = [
     "opentelemetry-api>=1.20",
 ]
@@ -45,7 +45,7 @@ dev = [
     "pydantic",
     "pip-audit>=2.7",
     "typer[all]>=0.12,<1.0",
-    "mcp>=1.27,<2",
+    "mcp>=1.27,<3",
     "opentelemetry-api>=1.20",
     "opentelemetry-sdk>=1.20",
 ]
@@ -78,6 +78,13 @@ asyncio_mode = "auto"
 python_version = "3.11"
 strict = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+# Each tool module registers a sync and an async variant of every tool under the
+# same name (in separate if/else branches). With mcp 2's typed @mcp.tool()
+# decorator mypy reports these as redefinitions; the pattern is intentional.
+module = ["hyperping.mcp_server._tools_healthchecks", "hyperping.mcp_server._tools_incidents", "hyperping.mcp_server._tools_maintenance", "hyperping.mcp_server._tools_monitors", "hyperping.mcp_server._tools_observability", "hyperping.mcp_server._tools_outages", "hyperping.mcp_server._tools_statuspages"]
+disable_error_code = ["misc"]
 
 [tool.ruff]
 line-length = 100

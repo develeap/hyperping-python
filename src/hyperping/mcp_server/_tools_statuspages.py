@@ -10,14 +10,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
-
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping.client import HyperpingClient
+    from hyperping.mcp_server._compat import MCPServer
 
 
 def register_statuspage_tools(
-    mcp: FastMCP,
+    mcp: MCPServer,
     client: HyperpingClient | AsyncHyperpingClient,
 ) -> None:
     """Register status page tools on *mcp*."""

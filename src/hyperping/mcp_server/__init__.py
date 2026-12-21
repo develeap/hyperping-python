@@ -1,7 +1,7 @@
 """MCP server factory for the Hyperping SDK.
 
 Exposes a single public entry point, :func:`create_mcp_server`, that builds
-a :class:`~mcp.server.fastmcp.FastMCP` instance pre-loaded with Hyperping
+a :class:`~hyperping.mcp_server._compat.MCPServer` instance pre-loaded with Hyperping
 tools grouped by resource type.
 
 Example::
@@ -17,12 +17,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from mcp.server.fastmcp import FastMCP
-
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
+    from hyperping.mcp_server._compat import MCPServer
 
 
 def create_mcp_server(
@@ -31,8 +30,8 @@ def create_mcp_server(
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient | None = None,
     tools: list[str] | None = None,
     name: str = "hyperping",
-) -> FastMCP:
-    """Create a FastMCP server pre-loaded with Hyperping tools.
+) -> MCPServer:
+    """Create an MCP server pre-loaded with Hyperping tools.
 
     Args:
         api_key: Hyperping API key. Used to create internal REST and MCP
@@ -42,7 +41,7 @@ def create_mcp_server(
             :class:`~hyperping._async_client.AsyncHyperpingClient`.
             Takes precedence over *api_key* for REST operations. When an
             async client is passed, all REST tools are registered as
-            coroutine functions so FastMCP can run them on the event loop.
+            coroutine functions so MCPServer can run them on the event loop.
         mcp_client: Pre-configured :class:`~hyperping.mcp_client.HyperpingMcpClient`
             or :class:`~hyperping._async_mcp_client.AsyncHyperpingMcpClient`.
             Required for the observability tool group. When ``None`` and
@@ -54,10 +53,10 @@ def create_mcp_server(
             registers all groups. Valid group names: ``monitors``,
             ``incidents``, ``maintenance``, ``outages``, ``statuspages``,
             ``healthchecks``, ``observability``.
-        name: Server name passed to FastMCP. Defaults to ``"hyperping"``.
+        name: Server name passed to the MCP server class. Defaults to ``"hyperping"``.
 
     Returns:
-        Configured :class:`~mcp.server.fastmcp.FastMCP` instance.
+        Configured :class:`~hyperping.mcp_server._compat.MCPServer` instance.
 
     Raises:
         ImportError: If the ``mcp`` package is not installed.
@@ -65,7 +64,7 @@ def create_mcp_server(
             *tools* contains an unrecognised group name.
     """
     try:
-        from mcp.server.fastmcp import FastMCP
+        from hyperping.mcp_server._compat import MCPServer
     except ImportError as exc:
         raise ImportError(
             "The mcp package is required. Install with: pip install 'hyperping[mcp-server]'"
@@ -84,7 +83,7 @@ def create_mcp_server(
 
         mcp_client = HyperpingMcpClient(api_key=api_key)
 
-    server = FastMCP(name)
+    server = MCPServer(name)
 
     from hyperping.mcp_server._registry import register_tools
 
