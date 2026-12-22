@@ -85,6 +85,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `create_incident()` and `create_maintenance()` (sync and async) now raise the
+  new `HyperpingCreateUnconfirmedError`, carrying the created `uuid`, when the
+  create succeeded but the follow-up fetch failed, instead of a generic error
+  that looked like a failed create. Callers can look the object up instead of
+  creating a duplicate. It subclasses `HyperpingAPIError`.
 - MCP server: redaction also covers auth/oauth, bearer, pwd, dsn, session id keys and healthcheck `ping_url`; `HYPERPING_MCP_ALLOW_*` env values are strict (unrecognised value aborts startup); `register_tools` rejects a non-`ToolRegistrar`.
 - **Client resilience.** Retries no longer replay non-idempotent requests
   (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with

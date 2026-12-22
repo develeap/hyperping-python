@@ -50,6 +50,28 @@ class HyperpingAPIError(Exception):
         return self.message
 
 
+class HyperpingCreateUnconfirmedError(HyperpingAPIError):
+    """Raised when a create succeeded but fetching the created object failed.
+
+    Hyperping's create endpoints for incidents and maintenance windows return
+    only the new ``uuid``; the SDK then fetches the full object. If that second
+    request fails, the resource **already exists** on the server. Do not
+    re-create it: use :attr:`uuid` to look it up, update or resolve it. The
+    failure of the follow-up request is chained as ``__cause__``.
+
+    Args:
+        message: Human-readable error description.
+        uuid: UUID of the object that was created.
+        resource: Kind of object (``"incident"`` or ``"maintenance"``).
+        **kwargs: Forwarded to :class:`HyperpingAPIError`.
+    """
+
+    def __init__(self, message: str, uuid: str, resource: str, **kwargs: Any) -> None:
+        super().__init__(message, **kwargs)
+        self.uuid = uuid
+        self.resource = resource
+
+
 class HyperpingAuthError(HyperpingAPIError):
     """Raised when authentication fails (HTTP 401 or 403)."""
 

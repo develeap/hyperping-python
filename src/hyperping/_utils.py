@@ -14,7 +14,7 @@ from typing import Any, TypeVar
 
 from pydantic import ValidationError
 
-from hyperping.exceptions import HyperpingAPIError
+from hyperping.exceptions import HyperpingAPIError, HyperpingCreateUnconfirmedError
 
 T = TypeVar("T")
 
@@ -346,3 +346,20 @@ async def collect_all_pages_async(
     else:
         raise HyperpingAPIError(_page_cap_message(label, max_pages))
     return all_items
+
+
+def create_unconfirmed(
+    resource: str, uuid: str, exc: HyperpingAPIError
+) -> HyperpingCreateUnconfirmedError:
+    """Build the error for a create that succeeded but could not be read back.
+
+    The caller must ``raise ... from exc`` so the underlying failure stays chained.
+    """
+    return HyperpingCreateUnconfirmedError(
+        f"The {resource} was created (uuid {uuid}) but fetching it failed: {exc.message}. "
+        f"Do not create it again; look it up by uuid.",
+        uuid=uuid,
+        resource=resource,
+        status_code=exc.status_code,
+        request_id=exc.request_id,
+    )

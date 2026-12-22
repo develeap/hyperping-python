@@ -10,7 +10,14 @@ import logging
 from datetime import UTC, datetime
 
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
+from hyperping._utils import (
+    create_unconfirmed,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -96,6 +103,8 @@ class MaintenanceMixin(_ClientProtocol):
 
         Raises:
             HyperpingValidationError: If the payload fails server-side validation.
+            HyperpingCreateUnconfirmedError: If the maintenance window was created but fetching it
+                failed; the error carries the new ``uuid`` (do not create it again).
             HyperpingAPIError: On unexpected API errors.
 
         Note:
@@ -119,7 +128,10 @@ class MaintenanceMixin(_ClientProtocol):
         # v1 API returns minimal response with just uuid
         if "uuid" in response and "name" not in response:
             # Fetch the full maintenance after creation
-            return self.get_maintenance(response["uuid"])
+            try:
+                return self.get_maintenance(response["uuid"])
+            except HyperpingAPIError as exc:
+                raise create_unconfirmed("maintenance", response["uuid"], exc) from exc
         return parse_model(Maintenance, response, "create_maintenance")
 
     def create_maintenance_windows(

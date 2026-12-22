@@ -11,7 +11,14 @@ from datetime import UTC, datetime
 
 from hyperping._incidents_mixin import MAX_STATUSPAGES_PER_INCIDENT
 from hyperping._protocols import _AsyncClientProtocol
-from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
+from hyperping._utils import (
+    create_unconfirmed,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -81,6 +88,8 @@ class AsyncIncidentsMixin(_AsyncClientProtocol):
 
         Raises:
             HyperpingValidationError: If the payload fails server-side validation.
+            HyperpingCreateUnconfirmedError: If the incident was created but fetching it
+                failed; the error carries the new ``uuid`` (do not create it again).
             HyperpingAPIError: On unexpected API errors.
 
         Note:
@@ -102,7 +111,10 @@ class AsyncIncidentsMixin(_AsyncClientProtocol):
             "create_incident",
         )
         if "uuid" in response and "title" not in response:
-            return await self.get_incident(response["uuid"])
+            try:
+                return await self.get_incident(response["uuid"])
+            except HyperpingAPIError as exc:
+                raise create_unconfirmed("incident", response["uuid"], exc) from exc
         return parse_model(Incident, response, "create_incident")
 
     async def create_incidents(

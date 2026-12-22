@@ -36,6 +36,7 @@ from hyperping.endpoints import (
 from hyperping.exceptions import (
     HyperpingAPIError,
     HyperpingAuthError,
+    HyperpingCreateUnconfirmedError,
     HyperpingNotFoundError,
     HyperpingPartialBatchError,
     HyperpingRateLimitError,
@@ -127,6 +128,7 @@ __all__ = [
     "APIVersion",
     # Exceptions
     "HyperpingAPIError",
+    "HyperpingCreateUnconfirmedError",
     "HyperpingPartialBatchError",
     "HyperpingAuthError",
     "HyperpingNotFoundError",
