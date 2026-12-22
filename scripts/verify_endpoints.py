@@ -101,37 +101,41 @@ def main() -> int:
 
     # Sub-resource paths needing a real UUID
     if monitor_uuid:
-        checks.extend([
-            (
-                "get_monitor_response_time",
-                f"/v2/reporting/response-time/{monitor_uuid}",
-                {"period": "24h"},
-            ),
-            (
-                "get_monitor_mtta",
-                f"/v2/reporting/mtta/{monitor_uuid}",
-                {"period": "30d"},
-            ),
-            (
-                "get_monitor_anomalies",
-                f"/v1/monitors/{monitor_uuid}/anomalies",
-                None,
-            ),
-            (
-                "get_monitor_http_logs",
-                f"/v1/monitors/{monitor_uuid}/http-logs",
-                {"page": "0", "limit": "5"},
-            ),
-        ])
+        checks.extend(
+            [
+                (
+                    "get_monitor_response_time",
+                    f"/v2/reporting/response-time/{monitor_uuid}",
+                    {"period": "24h"},
+                ),
+                (
+                    "get_monitor_mtta",
+                    f"/v2/reporting/mtta/{monitor_uuid}",
+                    {"period": "30d"},
+                ),
+                (
+                    "get_monitor_anomalies",
+                    f"/v1/monitors/{monitor_uuid}/anomalies",
+                    None,
+                ),
+                (
+                    "get_monitor_http_logs",
+                    f"/v1/monitors/{monitor_uuid}/http-logs",
+                    {"page": "0", "limit": "5"},
+                ),
+            ]
+        )
     else:
         print("WARNING: No monitors found; skipping monitor sub-resource checks.\n")
 
     if outage_uuid:
-        checks.append((
-            "get_outage_timeline",
-            f"/v2/outages/{outage_uuid}/timeline",
-            None,
-        ))
+        checks.append(
+            (
+                "get_outage_timeline",
+                f"/v2/outages/{outage_uuid}/timeline",
+                None,
+            )
+        )
     else:
         print("WARNING: No outages found; skipping outage sub-resource checks.\n")
 
@@ -159,8 +163,7 @@ def main() -> int:
     print()
     other_errors = fail_count - not_found
     print(
-        f"Total: {len(results)} | OK: {ok_count} | 404: {not_found} "
-        f"| Other errors: {other_errors}"
+        f"Total: {len(results)} | OK: {ok_count} | 404: {not_found} | Other errors: {other_errors}"
     )
 
     return 1 if fail_count > 0 else 0

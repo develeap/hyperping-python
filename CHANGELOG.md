@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publish workflow (see Changed).
 - `hyperping.observe_parse_skips(callback)` context manager: observe list
   records skipped because they failed validation (sync and async clients).
+- README documents `max_pages` and `retry_non_idempotent` with the retry rules; OTel spans are covered by tests for non-JSON 2xx responses.
 
 ### Changed
 
