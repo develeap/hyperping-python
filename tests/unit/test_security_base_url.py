@@ -9,6 +9,8 @@ warning.
 
 from __future__ import annotations
 
+import asyncio
+import inspect
 import warnings
 
 import pytest
@@ -54,6 +56,19 @@ _CONSTRUCTORS = [
 ]
 
 
+def _close(client: object) -> None:
+    """Close a client or transport, driving the coroutine for async variants."""
+    closer = getattr(client, "close", None)
+    if closer is None:
+        return
+    try:
+        result = closer()
+    except TypeError:
+        return
+    if inspect.isawaitable(result):
+        asyncio.run(result)
+
+
 @pytest.mark.parametrize("ctor", _CONSTRUCTORS)
 def test_http_scheme_rejected_by_default(ctor):
     """``http://`` URLs must be rejected unless ``allow_insecure=True``."""
@@ -70,13 +85,7 @@ def test_http_allowed_with_explicit_opt_in_emits_warning(ctor):
     assert any(
         "insecure" in str(w.message).lower() or "http" in str(w.message).lower() for w in caught
     ), "expected a security warning when allow_insecure=True"
-    # Clean up where applicable.
-    closer = getattr(client, "close", None)
-    if closer is not None and not callable(getattr(closer, "__await__", None)):
-        try:
-            closer()
-        except TypeError:
-            pass
+    _close(client)
 
 
 @pytest.mark.parametrize("ctor", _CONSTRUCTORS)
@@ -107,12 +116,7 @@ def test_https_url_accepted(ctor):
         warnings.simplefilter("always")
         client = ctor("https://api.hyperping.io")
     assert not [w for w in caught if "insecure" in str(w.message).lower()]
-    closer = getattr(client, "close", None)
-    if closer is not None and not callable(getattr(closer, "__await__", None)):
-        try:
-            closer()
-        except TypeError:
-            pass
+    _close(client)
 
 
 # ---------------------------------------------------------------------------

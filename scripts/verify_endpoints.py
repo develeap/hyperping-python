@@ -12,7 +12,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-import httpx
+import httpx2 as httpx
 
 API_BASE = "https://api.hyperping.io"
 

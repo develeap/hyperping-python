@@ -728,7 +728,6 @@ wheels = [
 
 [[package]]
 name = "hyperping"
-version = "1.9.0"
 source = { editable = "." }
 dependencies = [
     { name = "httpx2" },
@@ -783,7 +782,7 @@ requires-dist = [
     { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12,<1.0" },
     { name = "typer", marker = "extra == 'dev'", specifier = ">=0.12,<1.0" },
 ]
-provides-extras = ["cli", "mcp-server", "otel", "dev"]
+provides-extras = ["cli", "dev", "mcp-server", "otel"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest-asyncio", specifier = ">=0.23.0" }]
