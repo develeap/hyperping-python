@@ -61,6 +61,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   publish workflow (see Changed).
 - `hyperping.observe_parse_skips(callback)` context manager: observe list
   records skipped because they failed validation (sync and async clients).
+- README documents `max_pages` and `retry_non_idempotent` with the retry rules; OTel spans are covered by tests for non-JSON 2xx responses.
 
 ### Changed
 
@@ -89,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   create succeeded but the follow-up fetch failed, instead of a generic error
   that looked like a failed create. Callers can look the object up instead of
   creating a duplicate. It subclasses `HyperpingAPIError`.
+- MCP server: redaction also covers auth/oauth, bearer, pwd, dsn, session id keys and healthcheck `ping_url`; `HYPERPING_MCP_ALLOW_*` env values are strict (unrecognised value aborts startup); `register_tools` rejects a non-`ToolRegistrar`.
 - **Client resilience.** Retries no longer replay non-idempotent requests
   (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with
   `retry_non_idempotent=True`. The circuit breaker recovers from HALF_OPEN
