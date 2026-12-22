@@ -14,12 +14,18 @@ from typing import Any, TypeVar
 
 from pydantic import ValidationError
 
+from hyperping.exceptions import HyperpingAPIError
+
 T = TypeVar("T")
 
 # Allowed characters for Hyperping resource IDs (H8)
 _RESOURCE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 logger = logging.getLogger(__name__)
+
+# Upper bound on pages fetched by auto-pagination; guards against an API that
+# keeps answering ``hasNextPage: true`` forever.
+DEFAULT_MAX_PAGES = 1000
 
 SkipCallback = Callable[[Any, Exception], None]
 
@@ -66,11 +72,35 @@ def expect_dict(response: Any, context: str = "API response") -> dict[str, Any]:
         The same dict, now narrowed for the type checker.
 
     Raises:
-        TypeError: If *response* is not a dict.
+        HyperpingAPIError: If *response* is not a dict.
     """
     if not isinstance(response, dict):
-        raise TypeError(f"Expected dict from {context}, got {type(response).__name__}")
+        raise HyperpingAPIError(f"Expected dict from {context}, got {type(response).__name__}")
     return response
+
+
+def parse_model(model_cls: type[T], response: Any, context: str) -> T:
+    """Validate a single-resource response into *model_cls*, raising SDK errors only.
+
+    Args:
+        model_cls: Pydantic model class to validate against.
+        response: Raw value returned by ``_request``.
+        context: Human-readable label for the error message.
+
+    Returns:
+        The validated model instance.
+
+    Raises:
+        HyperpingAPIError: If the response is not an object or does not match
+            the model. The original error is chained as ``__cause__``; its
+            offending values are deliberately kept out of the message.
+    """
+    data = expect_dict(response, context)
+    try:
+        return model_cls.model_validate(data)  # type: ignore[attr-defined,no-any-return]
+    except ValidationError as exc:
+        locations = [".".join(str(p) for p in err.get("loc", ())) for err in exc.errors()]
+        raise HyperpingAPIError(f"Invalid {context} response: fields {locations}") from exc
 
 
 def validate_id(value: str, name: str = "id") -> str:
@@ -97,6 +127,19 @@ def validate_id(value: str, name: str = "id") -> str:
     return value
 
 
+def ensure_list(value: Any, label: str) -> list[Any]:
+    """Return *value* as a list, treating ``None`` as empty.
+
+    Raises:
+        HyperpingAPIError: If *value* is neither ``None`` nor a list.
+    """
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise HyperpingAPIError(f"Expected list for {label}, got {type(value).__name__}")
+    return value
+
+
 def unwrap_list(response: Any, key: str) -> list[Any]:
     """Normalise the three list-response shapes the Hyperping API uses.
 
@@ -111,13 +154,16 @@ def unwrap_list(response: Any, key: str) -> list[Any]:
 
     Returns:
         The list of raw item dicts.
+
+    Raises:
+        HyperpingAPIError: If the selected value is neither a list nor null.
     """
     if isinstance(response, list):
         return response
     if isinstance(response, dict):
         if key in response:
-            return response[key]  # type: ignore[no-any-return]
-        return response.get("data", [])  # type: ignore[no-any-return]
+            return ensure_list(response[key], key)
+        return ensure_list(response.get("data"), "data")
     return []
 
 
@@ -188,6 +234,13 @@ def parse_list(
     return results
 
 
+def _page_cap_message(label: str, max_pages: int) -> str:
+    return (
+        f"Pagination of {label} exceeded max_pages={max_pages} while the API still "
+        "reports more pages; raise max_pages if this volume is expected"
+    )
+
+
 def collect_all_pages(
     request_fn: Callable[..., dict[str, Any] | list[dict[str, Any]]],
     endpoint: str,
@@ -195,6 +248,7 @@ def collect_all_pages(
     base_params: dict[str, Any] | None,
     model_cls: type[T],
     label: str,
+    max_pages: int = DEFAULT_MAX_PAGES,
 ) -> list[T]:
     """Auto-paginate a Hyperping endpoint until ``hasNextPage`` is false.
 
@@ -210,20 +264,26 @@ def collect_all_pages(
             contain a ``page`` key; that is managed by this function.
         model_cls: Pydantic model class to validate items against.
         label: Human-readable resource name for log messages.
+        max_pages: Maximum number of pages to request. Pagination also stops
+            at the first empty page.
 
     Returns:
         Combined list of all items across all pages.
+
+    Raises:
+        HyperpingAPIError: If *max_pages* pages were fetched and the API still
+            reports another page (results would otherwise be silently truncated).
     """
     all_items: list[T] = []
     current_page = 0
     params = dict(base_params or {})
-    while True:
+    while current_page < max_pages:
         params["page"] = current_page
         data = request_fn("GET", endpoint, params=params)
         if isinstance(data, dict):
-            raw: list[Any] = data.get(items_key, [])
+            raw = ensure_list(data.get(items_key), items_key)
             all_items.extend(parse_list(raw, model_cls, label))
-            if not data.get("hasNextPage", False):
+            if not raw or not data.get("hasNextPage", False):
                 break
         elif isinstance(data, list):
             all_items.extend(parse_list(data, model_cls, label))
@@ -231,6 +291,8 @@ def collect_all_pages(
         else:
             break
         current_page += 1
+    else:
+        raise HyperpingAPIError(_page_cap_message(label, max_pages))
     return all_items
 
 
@@ -241,6 +303,7 @@ async def collect_all_pages_async(
     base_params: dict[str, Any] | None,
     model_cls: type[T],
     label: str,
+    max_pages: int = DEFAULT_MAX_PAGES,
 ) -> list[T]:
     """Async counterpart of :func:`collect_all_pages` for ``AsyncHyperpingClient``.
 
@@ -254,20 +317,25 @@ async def collect_all_pages_async(
         base_params: Additional query params. Must not contain a ``page`` key.
         model_cls: Pydantic model class to validate items against.
         label: Human-readable resource name for log messages.
+        max_pages: Maximum number of pages to request (see
+            :func:`collect_all_pages`).
 
     Returns:
         Combined list of all items across all pages.
+
+    Raises:
+        HyperpingAPIError: If the page cap is hit while more pages are reported.
     """
     all_items: list[T] = []
     current_page = 0
     params = dict(base_params or {})
-    while True:
+    while current_page < max_pages:
         params["page"] = current_page
         data = await request_fn("GET", endpoint, params=params)
         if isinstance(data, dict):
-            raw: list[Any] = data.get(items_key, [])
+            raw = ensure_list(data.get(items_key), items_key)
             all_items.extend(parse_list(raw, model_cls, label))
-            if not data.get("hasNextPage", False):
+            if not raw or not data.get("hasNextPage", False):
                 break
         elif isinstance(data, list):
             all_items.extend(parse_list(data, model_cls, label))
@@ -275,4 +343,6 @@ async def collect_all_pages_async(
         else:
             break
         current_page += 1
+    else:
+        raise HyperpingAPIError(_page_cap_message(label, max_pages))
     return all_items

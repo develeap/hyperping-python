@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 from hyperping._incidents_mixin import MAX_STATUSPAGES_PER_INCIDENT
 from hyperping._protocols import _AsyncClientProtocol
-from hyperping._utils import expect_dict, parse_list, unwrap_list, validate_id
+from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -68,7 +68,7 @@ class AsyncIncidentsMixin(_AsyncClientProtocol):
         """
         validate_id(incident_id, "incident_id")
         response = await self._request("GET", f"{Endpoint.INCIDENTS}/{incident_id}")
-        return Incident.model_validate(expect_dict(response, "get_incident"))
+        return parse_model(Incident, response, "get_incident")
 
     async def create_incident(self, incident: IncidentCreate) -> Incident:
         """Create a new incident.
@@ -103,7 +103,7 @@ class AsyncIncidentsMixin(_AsyncClientProtocol):
         )
         if "uuid" in response and "title" not in response:
             return await self.get_incident(response["uuid"])
-        return Incident.model_validate(response)
+        return parse_model(Incident, response, "create_incident")
 
     async def create_incidents(
         self,
@@ -164,7 +164,7 @@ class AsyncIncidentsMixin(_AsyncClientProtocol):
             await self._request("PUT", f"{Endpoint.INCIDENTS}/{incident_id}", json=payload),
             "update_incident",
         )
-        return Incident.model_validate(response)
+        return parse_model(Incident, response, "update_incident")
 
     async def add_incident_update(
         self,

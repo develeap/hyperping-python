@@ -12,8 +12,8 @@ from typing import Any
 from hyperping._protocols import _AsyncClientProtocol
 from hyperping._utils import (
     collect_all_pages_async,
-    expect_dict,
     parse_list,
+    parse_model,
     validate_id,
 )
 from hyperping.endpoints import Endpoint
@@ -79,7 +79,13 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
                 )
                 return parse_list(raw, Outage, "outage")
             return await collect_all_pages_async(
-                self._request, Endpoint.OUTAGES, "outages", params or None, Outage, "outage"
+                self._request,
+                Endpoint.OUTAGES,
+                "outages",
+                params or None,
+                Outage,
+                "outage",
+                max_pages=self.max_pages,
             )
         except HyperpingNotFoundError:
             logger.debug("Outage endpoint not available (404)")
@@ -105,7 +111,7 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
             f"{Endpoint.OUTAGES}/{outage_id}/acknowledge",
             json=json_body,
         )
-        return OutageAction.from_raw(expect_dict(result, "outage operation"))
+        return parse_model(OutageAction, result, "outage operation")
 
     async def resolve_outage(self, outage_id: str, message: str | None = None) -> OutageAction:
         """Resolve an outage.
@@ -127,7 +133,7 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
             f"{Endpoint.OUTAGES}/{outage_id}/resolve",
             json=json_body,
         )
-        return OutageAction.from_raw(expect_dict(result, "outage operation"))
+        return parse_model(OutageAction, result, "outage operation")
 
     async def escalate_outage(self, outage_id: str) -> OutageAction:
         """Escalate an outage.
@@ -143,7 +149,7 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
         """
         validate_id(outage_id, "outage_id")
         result = await self._request("POST", f"{Endpoint.OUTAGES}/{outage_id}/escalate")
-        return OutageAction.from_raw(expect_dict(result, "outage operation"))
+        return parse_model(OutageAction, result, "outage operation")
 
     async def unacknowledge_outage(self, outage_id: str) -> OutageAction:
         """Unacknowledge an outage.
@@ -159,7 +165,7 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
         """
         validate_id(outage_id, "outage_id")
         result = await self._request("POST", f"{Endpoint.OUTAGES}/{outage_id}/unacknowledge")
-        return OutageAction.from_raw(expect_dict(result, "outage operation"))
+        return parse_model(OutageAction, result, "outage operation")
 
     async def delete_outage(self, outage_id: str) -> None:
         """Delete an outage.
@@ -188,7 +194,7 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
         """
         payload = {"monitor_uuid": monitor_uuid}
         result = await self._request("POST", Endpoint.OUTAGES, json=payload)
-        return Outage.model_validate(expect_dict(result, "create_outage"))
+        return parse_model(Outage, result, "create_outage")
 
     async def get_outage(self, outage_id: str) -> Outage:
         """Get a single outage by ID.
@@ -204,4 +210,4 @@ class AsyncOutagesMixin(_AsyncClientProtocol):
         """
         validate_id(outage_id, "outage_id")
         result = await self._request("GET", f"{Endpoint.OUTAGES}/{outage_id}")
-        return Outage.model_validate(expect_dict(result, "get_outage"))
+        return parse_model(Outage, result, "get_outage")

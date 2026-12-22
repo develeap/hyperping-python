@@ -26,6 +26,8 @@ class _ClientProtocol:
     :class:`~hyperping.client.HyperpingClient`.
     """
 
+    max_pages: int
+
     def _request(
         self,
         method: str,
@@ -49,6 +51,7 @@ class _AsyncClientProtocol:
     """
 
     retry_config: RetryConfig
+    max_pages: int
 
     async def _request(
         self,
