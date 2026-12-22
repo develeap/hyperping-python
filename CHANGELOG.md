@@ -85,6 +85,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- MCP server: redaction also covers auth/oauth, bearer, pwd, dsn, session id keys and healthcheck `ping_url`; `HYPERPING_MCP_ALLOW_*` env values are strict (unrecognised value aborts startup); `register_tools` rejects a non-`ToolRegistrar`.
 - **Client resilience.** Retries no longer replay non-idempotent requests
   (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with
   `retry_non_idempotent=True`. The circuit breaker recovers from HALF_OPEN

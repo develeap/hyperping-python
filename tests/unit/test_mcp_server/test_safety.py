@@ -83,6 +83,13 @@ class TestToolGating:
         with pytest.raises(ValueError, match="brand_new_tool"):
             registrar.tool()(brand_new_tool)
 
+    def test_register_tools_rejects_unwrapped_server(self):
+        from hyperping.mcp_server._registry import register_tools
+
+        # A raw server would register every tool with no gating or redaction.
+        with pytest.raises(TypeError, match="ToolRegistrar"):
+            register_tools(MagicMock(), MagicMock(), None, ["monitors"])
+
     def test_async_clients_are_gated_too(self):
         from hyperping._async_client import AsyncHyperpingClient
         from hyperping.mcp_server import create_mcp_server
@@ -210,6 +217,72 @@ class TestRedaction:
         assert "Content-Type: text/html" in out
         assert "abc" not in out
         assert "zzz" not in out
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "auth",
+            "Auth",
+            "oauth",
+            "userAuth",
+            "auth_header",
+            "bearer",
+            "bearerToken",
+            "pwd",
+            "db_pwd",
+            "dsn",
+            "sentryDsn",
+            "sessionId",
+            "session_id",
+            "SessionID",
+            "private_key",
+            "privateKey",
+            "ping_url",
+            "pingUrl",
+            "ping-url",
+        ],
+    )
+    def test_additional_secret_looking_keys_are_redacted(self, key):
+        from hyperping.mcp_server._safety import redact
+
+        assert redact({key: "value-1234"}) == {key: "[REDACTED]"}
+
+    @pytest.mark.parametrize(
+        "key",
+        [
+            "author",
+            "authority",
+            "authored_by",
+            "authenticated",
+            "session",
+            "ping",
+            "pinged_at",
+            "dsnumber",
+            "bearing",
+            "uuid",
+            "url",
+            "name",
+        ],
+    )
+    def test_lookalike_keys_are_not_redacted(self, key):
+        from hyperping.mcp_server._safety import redact
+
+        assert redact({key: "plain"}) == {key: "plain"}
+
+    def test_healthcheck_ping_url_is_redacted_whole(self):
+        from hyperping.mcp_server._safety import redact
+
+        hc = {"uuid": "hc_1", "name": "cron", "pingUrl": "https://hc.hyperping.io/abc123token"}
+        out = redact({"healthchecks": [hc]})["healthchecks"][0]
+        assert out == {"uuid": "hc_1", "name": "cron", "pingUrl": "[REDACTED]"}
+
+    def test_url_query_params_use_extended_key_matching(self):
+        from hyperping.mcp_server._safety import redact
+
+        out = redact({"url": "https://x.example/p?sessionId=abc&author=bob&pwd=z"})["url"]
+        assert "abc" not in out
+        assert "z" != out.rsplit("=", 1)[-1]
+        assert "author=bob" in out
 
     def test_non_secret_values_pass_through(self):
         from hyperping.mcp_server._safety import redact

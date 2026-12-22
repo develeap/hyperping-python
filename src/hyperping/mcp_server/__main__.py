@@ -25,10 +25,19 @@ from hyperping.mcp_server import create_mcp_server
 from hyperping.mcp_server._compat import is_loopback, run_server
 
 _TRUTHY = frozenset({"1", "true", "yes", "on"})
+_FALSY = frozenset({"0", "false", "no", "off"})
 
 
-def _env_flag(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in _TRUTHY
+def _env_flag(parser: argparse.ArgumentParser, name: str) -> bool:
+    """Parse a boolean env var strictly: a typo must not silently pick a safety tier."""
+    raw = os.environ.get(name, "").strip().lower()
+    if raw in _TRUTHY:
+        return True
+    if raw == "" or raw in _FALSY:
+        return False
+    parser.error(
+        f"{name}={os.environ[name]!r} is not a valid boolean. Use 1/true/yes/on or 0/false/no/off."
+    )
 
 
 def _port(value: str) -> int:
@@ -78,7 +87,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--allow-remote",
         action="store_true",
-        default=_env_flag("HYPERPING_MCP_ALLOW_REMOTE"),
+        default=_env_flag(parser, "HYPERPING_MCP_ALLOW_REMOTE"),
         help=(
             "Permit binding network transports to a non-loopback address. The server has "
             "no authentication; only use behind an authenticating proxy or private network. "
@@ -88,7 +97,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--allow-writes",
         action="store_true",
-        default=_env_flag("HYPERPING_MCP_ALLOW_WRITES"),
+        default=_env_flag(parser, "HYPERPING_MCP_ALLOW_WRITES"),
         help=(
             "Expose tools that create or modify resources (default: read-only). "
             "Env: HYPERPING_MCP_ALLOW_WRITES."
@@ -97,7 +106,7 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--allow-destructive",
         action="store_true",
-        default=_env_flag("HYPERPING_MCP_ALLOW_DESTRUCTIVE"),
+        default=_env_flag(parser, "HYPERPING_MCP_ALLOW_DESTRUCTIVE"),
         help=(
             "Also expose destructive tools: delete_*, remove_subscriber, escalate_outage. "
             "Requires --allow-writes. Env: HYPERPING_MCP_ALLOW_DESTRUCTIVE."

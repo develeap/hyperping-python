@@ -9,12 +9,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from hyperping.mcp_server._safety import ToolRegistrar
+
 if TYPE_CHECKING:
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
-    from hyperping.mcp_server._safety import ToolRegistrar
 
 _VALID_GROUPS: frozenset[str] = frozenset(
     {
@@ -46,8 +47,16 @@ def register_tools(
         groups: Tool group names to register. ``None`` registers all groups.
 
     Raises:
+        TypeError: If *mcp* is not a :class:`ToolRegistrar`; a raw server would
+            register tools with no gating, annotations or redaction.
         ValueError: If *groups* contains an unrecognised name.
     """
+    if not isinstance(mcp, ToolRegistrar):
+        raise TypeError(
+            f"register_tools requires a ToolRegistrar, got {type(mcp).__name__}; "
+            "registering on a raw server would bypass gating and redaction."
+        )
+
     if groups is None:
         groups = list(_VALID_GROUPS)
 
