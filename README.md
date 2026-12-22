@@ -363,6 +363,9 @@ python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*
   registered until you pass `--allow-writes` (env `HYPERPING_MCP_ALLOW_WRITES=1`).
   Deletes, subscriber removal and `escalate_outage` also need `--allow-destructive`
   (env `HYPERPING_MCP_ALLOW_DESTRUCTIVE=1`), which requires `--allow-writes`.
+  Env values are parsed strictly: `1`/`true`/`yes`/`on` enable, `0`/`false`/`no`/`off`
+  (or unset/empty) disable, case-insensitive; anything else (for example `enable` or
+  `ture`) aborts startup with an error instead of silently choosing a tier.
   `create_mcp_server(allow_writes=..., allow_destructive=...)` has the same
   switches, both `False` by default. Use `--tools monitors,incidents` to narrow
   the exposed groups further.
@@ -374,7 +377,10 @@ python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*
   non-empty monitor `request_body`, the userinfo (`user:pass@`) and the values of
   secret-looking query parameters (token, secret, password, api key, ...) in any
   `*url` field, any string/list/object value under a key named like a token,
-  secret, password, cookie, API key, authorization, credential or webhook, and
+  secret, password, cookie, API key, authorization, credential, webhook, private
+  key, DSN, bearer, `pwd`, `auth`/`oauth` (whole word, so `author` is kept) or
+  session id, the whole healthcheck `ping_url` (the token in it is a capability
+  URL: anyone holding it can send pings), and
   sensitive lines of probe-log header blobs. Not redacted: other URL parts,
   free text (names, messages, subscriber emails and similar contact data),
   and secrets stored under key names that do not match those patterns.

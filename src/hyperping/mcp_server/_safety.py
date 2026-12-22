@@ -10,8 +10,8 @@ free of policy code:
   explicit per-tool destructive/idempotent hints (see ``_WRITE_HINTS``), so
   clients can prompt before risky calls.
 * **Redaction**: secret-bearing values (monitored endpoints' request headers and
-  body, URL userinfo and secret query parameters, token/password/webhook fields)
-  are removed from every tool result before it reaches the model.
+  body, URL userinfo and secret query parameters, token/password/webhook fields,
+  healthcheck ping URLs) are removed from every tool result before it reaches the model.
 """
 
 from __future__ import annotations
@@ -180,10 +180,23 @@ _SENSITIVE_KEY = re.compile(
     r"private[_-]?key|signing[_-]?key",
     re.IGNORECASE,
 )
+# Short names that would false-positive as substrings ("author", "authority",
+# "dsnumber"), so they only match as whole words of a snake/kebab/camelCase key.
+_SENSITIVE_WORDS = frozenset({"auth", "oauth", "bearer", "pwd", "dsn"})
+_SENSITIVE_PHRASE = re.compile(r"session[_-]?id|ping[_-]?url", re.IGNORECASE)
+_WORD = re.compile(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+")
 _SENSITIVE_HEADER_LINE = re.compile(
     r"^\s*([^:\r\n]*?(auth|cookie|token|secret|api[_-]?key)[^:\r\n]*)\s*:.*$",
     re.IGNORECASE | re.MULTILINE,
 )
+
+
+def _is_sensitive_key(name: str) -> bool:
+    return bool(
+        _SENSITIVE_KEY.search(name)
+        or _SENSITIVE_PHRASE.search(name)
+        or any(w.lower() in _SENSITIVE_WORDS for w in _WORD.findall(name))
+    )
 
 
 def _normalized(key: str) -> str:
@@ -205,7 +218,7 @@ def _redact_url(url: str) -> str:
     pairs = []
     for pair in parts.query.split("&"):
         key, sep, _ = pair.partition("=")
-        if sep and _SENSITIVE_KEY.search(unquote_plus(key)):
+        if sep and _is_sensitive_key(unquote_plus(key)):
             pair = f"{key}={REDACTED}"
             changed = True
         pairs.append(pair)
@@ -228,7 +241,7 @@ def redact(value: Any) -> Any:
             elif norm == "requestbody" and item not in (None, "", [], {}):
                 out[key] = REDACTED
             elif (
-                _SENSITIVE_KEY.search(name)
+                _is_sensitive_key(name)
                 and isinstance(item, (str, list, tuple, dict))
                 and item not in ("", [], (), {})
             ):

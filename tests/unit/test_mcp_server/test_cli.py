@@ -100,6 +100,41 @@ class TestCliSafetyDefaults:
         factory, _ = _run_main([])
         assert factory.call_args.kwargs["allow_writes"] is False
 
+    @pytest.mark.parametrize("value", ["1", "true", "YES", "On", " TRUE "])
+    @pytest.mark.parametrize(
+        "var", ["HYPERPING_MCP_ALLOW_WRITES", "HYPERPING_MCP_ALLOW_DESTRUCTIVE"]
+    )
+    def test_env_truthy_spellings_enable(self, monkeypatch, var, value):
+        monkeypatch.setenv("HYPERPING_API_KEY", "sk_env")
+        monkeypatch.setenv("HYPERPING_MCP_ALLOW_WRITES", "1")
+        monkeypatch.setenv(var, value)
+        factory, _ = _run_main([])
+        flag = var.removeprefix("HYPERPING_MCP_").lower()
+        assert factory.call_args.kwargs[flag] is True
+
+    @pytest.mark.parametrize("value", ["0", "false", "NO", "Off", "", "  "])
+    def test_env_falsy_spellings_disable(self, monkeypatch, value):
+        monkeypatch.setenv("HYPERPING_API_KEY", "sk_env")
+        monkeypatch.setenv("HYPERPING_MCP_ALLOW_WRITES", value)
+        monkeypatch.setenv("HYPERPING_MCP_ALLOW_DESTRUCTIVE", value)
+        factory, _ = _run_main([])
+        assert factory.call_args.kwargs["allow_writes"] is False
+        assert factory.call_args.kwargs["allow_destructive"] is False
+
+    @pytest.mark.parametrize("value", ["2", "enable", "enabled", "y", "t", "tru", "truee", "-1"])
+    @pytest.mark.parametrize(
+        "var", ["HYPERPING_MCP_ALLOW_WRITES", "HYPERPING_MCP_ALLOW_DESTRUCTIVE"]
+    )
+    def test_env_unrecognised_value_fails_startup(self, monkeypatch, capsys, var, value):
+        monkeypatch.setenv("HYPERPING_API_KEY", "sk_env")
+        monkeypatch.setenv(var, value)
+        with pytest.raises(SystemExit) as exc:
+            _run_main([])
+        assert exc.value.code != 0
+        err = capsys.readouterr().err
+        assert var in err
+        assert repr(value) in err
+
     def test_destructive_without_writes_is_an_error(self, monkeypatch):
         monkeypatch.setenv("HYPERPING_API_KEY", "sk_env")
         with pytest.raises(SystemExit) as exc:
