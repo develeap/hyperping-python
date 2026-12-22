@@ -72,9 +72,7 @@ def incident_create(
 def incident_resolve(
     ctx: typer.Context,
     incident_id: Annotated[str, typer.Argument(help="Incident UUID")],
-    message: Annotated[
-        str | None, typer.Option("--message", help="Resolution message")
-    ] = None,
+    message: Annotated[str | None, typer.Option("--message", help="Resolution message")] = None,
 ) -> None:
     """Resolve an incident."""
     api_key: str | None = ctx.obj.get("api_key")

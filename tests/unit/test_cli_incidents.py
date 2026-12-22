@@ -95,17 +95,21 @@ class TestIncidentList:
             result = runner.invoke(
                 app,
                 [
-                    "--api-key", "sk_test", "incident", "create",
-                    "--text", "DB down", "--statuspage", "sp_abc",
+                    "--api-key",
+                    "sk_test",
+                    "incident",
+                    "create",
+                    "--text",
+                    "DB down",
+                    "--statuspage",
+                    "sp_abc",
                 ],
             )
         assert result.exit_code != 0
 
     def test_incident_resolve(self) -> None:
         with patch("hyperping.cli._incidents.get_client", return_value=_make_client()):
-            result = runner.invoke(
-                app, ["--api-key", "sk_test", "incident", "resolve", "inci_123"]
-            )
+            result = runner.invoke(app, ["--api-key", "sk_test", "incident", "resolve", "inci_123"])
         assert result.exit_code == 0, result.output
         assert "inci_123" in result.output or "resolved" in result.output.lower()
 
@@ -114,8 +118,13 @@ class TestIncidentList:
             result = runner.invoke(
                 app,
                 [
-                    "--api-key", "sk_test", "incident", "resolve",
-                    "inci_123", "--message", "Fixed it",
+                    "--api-key",
+                    "sk_test",
+                    "incident",
+                    "resolve",
+                    "inci_123",
+                    "--message",
+                    "Fixed it",
                 ],
             )
         assert result.exit_code == 0, result.output

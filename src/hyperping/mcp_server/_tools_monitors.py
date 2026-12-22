@@ -14,11 +14,11 @@ if TYPE_CHECKING:
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
-    from hyperping.mcp_server._compat import MCPServer
+    from hyperping.mcp_server._safety import ToolRegistrar
 
 
 def register_monitor_tools(
-    mcp: MCPServer,
+    mcp: ToolRegistrar,
     client: HyperpingClient | AsyncHyperpingClient,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient | None,
 ) -> None:
