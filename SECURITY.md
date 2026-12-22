@@ -6,11 +6,11 @@ We release patches for security vulnerabilities for the following versions:
 
 | Version | Supported          |
 | ------- | ------------------ |
+| 2.0.x   | :white_check_mark: |
 | 1.9.x   | :white_check_mark: |
-| 1.8.x   | :white_check_mark: |
-| < 1.8   | :x:                |
+| < 1.9   | :x:                |
 
-Older releases may receive a fix at maintainers' discretion when the issue is severe and an upgrade is not feasible. The latest 1.x release is always the recommended target.
+Older releases may receive a fix at maintainers' discretion when the issue is severe and an upgrade is not feasible. The latest release is always the recommended target.
 
 ## Reporting a Vulnerability
 

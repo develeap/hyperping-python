@@ -7,8 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-22
+
 ### Breaking changes / upgrade notes
 
+- **POST and PATCH are no longer retried on timeouts or 5xx responses by
+  default.** Only connect errors (the request was never sent) and 429 are
+  retried; GET, HEAD, OPTIONS, PUT and DELETE keep the old behaviour. This
+  prevents duplicate incidents and monitors after a lost response. Restore the
+  old behaviour with `retry_non_idempotent=True` on the client.
+- **`Monitor.protocol` and `Monitor.http_method` are typed `Enum | str`** on
+  responses, so unknown values from the API are kept instead of dropping the
+  monitor. Code that narrows these fields with an `Enum`-only type annotation
+  needs to handle `str` too.
+- `create_incident()` and `create_maintenance()` can raise the new
+  `HyperpingCreateUnconfirmedError` (a `HyperpingAPIError` subclass) when the
+  object was created but could not be read back.
 - **The HTTP layer moved from `httpx` to `httpx2` (>=2.4,<3.0)** (#38). The
   public client API is unchanged, but code that depended on the old library
   must change:
