@@ -206,6 +206,21 @@ class TestSyncClientSpans:
         assert spans[0].status.status_code == StatusCode.ERROR
 
     @respx.mock
+    def test_span_records_error_on_non_json_2xx(
+        self, otel_client: HyperpingClient, span_exporter: InMemorySpanExporter
+    ) -> None:
+        """A 2xx whose body is not JSON marks the span as ERROR."""
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, text="<html>gateway</html>")
+        )
+        with pytest.raises(HyperpingAPIError, match="Invalid JSON"):
+            otel_client.list_monitors()
+        spans = [s for s in span_exporter.get_finished_spans() if "GET" in s.name]
+        assert spans
+        assert spans[0].status.status_code == StatusCode.ERROR
+        assert [e.name for e in spans[0].events] == ["exception"]
+
+    @respx.mock
     def test_span_records_error_on_auth_error(
         self, otel_client: HyperpingClient, span_exporter: InMemorySpanExporter
     ) -> None:
@@ -262,6 +277,22 @@ class TestAsyncClientSpans:
         attrs = spans[0].attributes or {}
         assert attrs.get("http.request.method") == "GET"
         assert "url.full" in attrs
+        await otel_async_client.close()
+
+    @respx.mock
+    async def test_async_span_records_error_on_non_json_2xx(
+        self, otel_async_client: AsyncHyperpingClient, span_exporter: InMemorySpanExporter
+    ) -> None:
+        """Async span is ERROR when a 2xx body is not JSON."""
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, text="<html>gateway</html>")
+        )
+        with pytest.raises(HyperpingAPIError, match="Invalid JSON"):
+            await otel_async_client.list_monitors()
+        spans = [s for s in span_exporter.get_finished_spans() if "GET" in s.name]
+        assert spans
+        assert spans[0].status.status_code == StatusCode.ERROR
+        assert [e.name for e in spans[0].events] == ["exception"]
         await otel_async_client.close()
 
     @respx.mock

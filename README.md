@@ -468,6 +468,48 @@ client = HyperpingClient(
 )
 ```
 
+### Retry semantics
+
+- Retries apply to HTTP 429, 500, 502, 503 and 504 (`RetryConfig.retry_on_status`)
+  and to transport errors (timeouts, connection failures).
+- `GET`, `HEAD`, `OPTIONS`, `PUT` and `DELETE` are retried on every retryable failure.
+- `POST` and `PATCH` (for example `create_monitor`) are retried only when the
+  server provably did not process the request: a 429, or a failure before the
+  request was sent (connect error, connect timeout, pool timeout). A 5xx or a
+  read timeout is not retried, because the write may already have been
+  committed and a retry could create a duplicate.
+- On 429 the `Retry-After` header (seconds) sets the wait, capped at 300 seconds.
+  Otherwise, and when the header is missing or not a number, the wait is
+  exponential backoff with up to 25% jitter.
+- Set `retry_non_idempotent=True` (default `False`) to retry `POST`/`PATCH` on
+  every retryable failure. Only do this if duplicate writes are acceptable.
+
+```python
+from hyperping import HyperpingClient, MonitorCreate
+from hyperping.client import RetryConfig
+
+client = HyperpingClient(
+    api_key="sk_...",
+    retry_config=RetryConfig(max_retries=3, retry_non_idempotent=True),
+)
+client.create_monitor(MonitorCreate(name="API", url="https://api.example.com"))
+```
+
+### Pagination cap
+
+List methods that auto-paginate (`list_outages`, `list_status_pages`,
+`list_subscribers`) request at most `max_pages` pages (default 1000). If the API
+still reports another page after that, `HyperpingAPIError` is raised instead of
+silently returning truncated results. `max_pages` must be an integer >= 1.
+Passing `page=` fetches a single page and is not affected.
+
+```python
+from hyperping import HyperpingClient
+
+client = HyperpingClient(api_key="sk_...", max_pages=50)
+outages = client.list_outages()  # raises HyperpingAPIError past 50 pages
+```
+
 ### Per-endpoint circuit breaker
 
 By default a single shared circuit breaker covers every request. If one endpoint flakes, every other endpoint is also blocked. Enable `per_endpoint_circuit_breaker=True` to keep one breaker per *endpoint* so a failing endpoint does not punish healthy ones:
