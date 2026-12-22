@@ -84,6 +84,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `create_incident()` and `create_maintenance()` (sync and async) now raise the
+  new `HyperpingCreateUnconfirmedError`, carrying the created `uuid`, when the
+  create succeeded but the follow-up fetch failed, instead of a generic error
+  that looked like a failed create. Callers can look the object up instead of
+  creating a duplicate. It subclasses `HyperpingAPIError`.
 - **Client resilience.** Retries no longer replay non-idempotent requests
   (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with
   `retry_non_idempotent=True`. The circuit breaker recovers from HALF_OPEN

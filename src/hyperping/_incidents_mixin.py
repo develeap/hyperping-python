@@ -10,7 +10,14 @@ import logging
 from datetime import UTC, datetime
 
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
+from hyperping._utils import (
+    create_unconfirmed,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -93,6 +100,8 @@ class IncidentsMixin(_ClientProtocol):
 
         Raises:
             HyperpingValidationError: If the payload fails server-side validation.
+            HyperpingCreateUnconfirmedError: If the incident was created but fetching it
+                failed; the error carries the new ``uuid`` (do not create it again).
             HyperpingAPIError: On unexpected API errors.
 
         Note:
@@ -116,7 +125,10 @@ class IncidentsMixin(_ClientProtocol):
         # v3 API returns minimal response with just uuid
         if "uuid" in response and "title" not in response:
             # Fetch the full incident after creation
-            return self.get_incident(response["uuid"])
+            try:
+                return self.get_incident(response["uuid"])
+            except HyperpingAPIError as exc:
+                raise create_unconfirmed("incident", response["uuid"], exc) from exc
         return parse_model(Incident, response, "create_incident")
 
     def create_incidents(
