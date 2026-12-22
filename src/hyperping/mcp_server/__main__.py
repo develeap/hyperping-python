@@ -124,7 +124,7 @@ def _build_parser() -> argparse.ArgumentParser:
 def _resolve_api_key(parser: argparse.ArgumentParser, args: argparse.Namespace) -> str:
     if args.api_key_file is not None:
         try:
-            file_key: str = args.api_key_file.read_text().strip()
+            file_key: str = (args.api_key_file.read_text().splitlines() or [""])[0].strip()
         except OSError as exc:
             parser.error(f"cannot read --api-key-file: {exc}")
         if not file_key:

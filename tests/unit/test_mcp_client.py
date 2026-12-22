@@ -338,7 +338,9 @@ def test_ensure_initialized_delegates_to_transport():
 def test_ensure_initialized_propagates_rate_limit():
     client = make_client()
     client._transport.initialize.side_effect = HyperpingRateLimitError(
-        "rate limited on initialize", retry_after=30, status_code=200,
+        "rate limited on initialize",
+        retry_after=30,
+        status_code=200,
     )
     with pytest.raises(HyperpingRateLimitError) as exc_info:
         client.ensure_initialized()
@@ -391,9 +393,7 @@ def test_changelog_documents_mcp_rate_limit_work():
     assert "ensure_initialized" in changelog, (
         "CHANGELOG must mention ensure_initialized() somewhere"
     )
-    assert "rate limit" in changelog.lower(), (
-        "CHANGELOG must mention rate-limit handling somewhere"
-    )
+    assert "rate limit" in changelog.lower(), "CHANGELOG must mention rate-limit handling somewhere"
 
 
 # -- MCP write tools (ticket #139561) ----------------------------------------
@@ -434,9 +434,7 @@ def test_update_monitor_no_kwargs():
     client._transport.call_tool.return_value = _MONITOR_PAYLOAD
     result = client.update_monitor("mon_abc")
     assert isinstance(result, Monitor)
-    client._transport.call_tool.assert_called_once_with(
-        "update_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("update_monitor", {"uuid": "mon_abc"})
 
 
 def test_pause_monitor():
@@ -445,9 +443,7 @@ def test_pause_monitor():
     result = client.pause_monitor("mon_abc")
     assert isinstance(result, Monitor)
     assert result.paused is True
-    client._transport.call_tool.assert_called_once_with(
-        "pause_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("pause_monitor", {"uuid": "mon_abc"})
 
 
 def test_resume_monitor():
@@ -456,9 +452,7 @@ def test_resume_monitor():
     result = client.resume_monitor("mon_abc")
     assert isinstance(result, Monitor)
     assert result.paused is False
-    client._transport.call_tool.assert_called_once_with(
-        "resume_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("resume_monitor", {"uuid": "mon_abc"})
 
 
 def test_delete_monitor():
@@ -466,6 +460,4 @@ def test_delete_monitor():
     client._transport.call_tool.return_value = None
     result = client.delete_monitor("mon_abc")
     assert result is None
-    client._transport.call_tool.assert_called_once_with(
-        "delete_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("delete_monitor", {"uuid": "mon_abc"})

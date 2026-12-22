@@ -261,7 +261,7 @@ client.delete_healthcheck("hc_uuid")
 ## MCP server
 
 `pip install 'hyperping[mcp-server]'` adds an MCP server that exposes Hyperping to
-MCP clients (Claude Desktop, IDE agents, ...).
+MCP clients (desktop assistants, IDE integrations, ...).
 
 ```bash
 export HYPERPING_API_KEY=sk_...
@@ -282,11 +282,15 @@ python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*
 - **Tool annotations.** Every tool declares `readOnlyHint`, `destructiveHint`,
   `idempotentHint` and `openWorldHint` so clients can ask for confirmation before
   risky calls. Keep that confirmation on for write tools.
-- **Secret redaction.** Request header values configured on monitors (often
-  `Authorization` tokens) and any field named like a token, secret, password,
-  cookie, API key or webhook are replaced with `[REDACTED]` before results reach
-  the model. Subscriber emails and similar contact data are not secrets and are
-  returned as is.
+- **Secret redaction.** Before results reach the model, these are replaced with
+  `[REDACTED]`: the values of monitor request headers (names are kept), a
+  non-empty monitor `request_body`, the userinfo (`user:pass@`) and the values of
+  secret-looking query parameters (token, secret, password, api key, ...) in any
+  `*url` field, any string/list/object value under a key named like a token,
+  secret, password, cookie, API key, authorization, credential or webhook, and
+  sensitive lines of probe-log header blobs. Not redacted: other URL parts,
+  free text (names, messages, subscriber emails and similar contact data),
+  and secrets stored under key names that do not match those patterns.
 - **Untrusted output.** Monitor names, incident and outage messages, probe logs and
   other text in tool results are written by third parties and may contain
   instructions aimed at the model (prompt injection). Do not give an agent that

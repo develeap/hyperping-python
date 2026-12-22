@@ -91,6 +91,45 @@ class TestToolGating:
         assert all(_expected_access(n) == "read" for n in _names(server))
 
 
+# (destructiveHint, idempotentHint) for every non-read tool, spelled out so a
+# change to the implementation cannot silently change the oracle.
+_ADDITIVE = (False, False)  # only adds new things; repeating repeats the effect
+_OVERWRITES = (True, True)  # replaces existing state; same input converges
+_OVERWRITES_ONCE = (True, False)  # changes state and records a new event per call
+_RESTORES = (False, True)  # reverts a pause/ack; converges, loses nothing
+EXPECTED_WRITE_HINTS: dict[str, tuple[bool, bool]] = {
+    "create_monitor": _ADDITIVE,
+    "update_monitor": _OVERWRITES,
+    "pause_monitor": _OVERWRITES,
+    "resume_monitor": _RESTORES,
+    "delete_monitor": _OVERWRITES,
+    "create_incident": _ADDITIVE,
+    "update_incident": _OVERWRITES,
+    "add_incident_update": _ADDITIVE,
+    "resolve_incident": _OVERWRITES_ONCE,
+    "delete_incident": _OVERWRITES,
+    "create_maintenance": _ADDITIVE,
+    "update_maintenance": _OVERWRITES,
+    "delete_maintenance": _OVERWRITES,
+    "create_outage": _ADDITIVE,
+    "acknowledge_outage": _RESTORES,
+    "resolve_outage": _OVERWRITES_ONCE,
+    "unacknowledge_outage": _OVERWRITES,
+    "escalate_outage": _OVERWRITES_ONCE,
+    "delete_outage": _OVERWRITES,
+    "create_status_page": _ADDITIVE,
+    "update_status_page": _OVERWRITES,
+    "add_subscriber": _ADDITIVE,
+    "delete_status_page": _OVERWRITES,
+    "remove_subscriber": _OVERWRITES,
+    "create_healthcheck": _ADDITIVE,
+    "update_healthcheck": _OVERWRITES,
+    "pause_healthcheck": _OVERWRITES,
+    "resume_healthcheck": _RESTORES,
+    "delete_healthcheck": _OVERWRITES,
+}
+
+
 class TestAnnotations:
     def test_every_tool_is_annotated_consistently(self, clients):
         server = _build(clients, allow_writes=True, allow_destructive=True)
@@ -99,18 +138,28 @@ class TestAnnotations:
             ann = _hints(tool)
             access = _expected_access(tool.name)
             assert ann["readOnlyHint"] is (access == "read"), tool.name
-            assert ann["destructiveHint"] is (access == "destructive"), tool.name
             assert ann["openWorldHint"] is True, tool.name
-            if access == "write":
-                assert isinstance(ann["idempotentHint"], bool), tool.name
+            if access == "read":
+                assert ann["destructiveHint"] is False, tool.name
+                assert ann["idempotentHint"] is True, tool.name
+            else:
+                destructive, idempotent = EXPECTED_WRITE_HINTS[tool.name]
+                assert ann["destructiveHint"] is destructive, tool.name
+                assert ann["idempotentHint"] is idempotent, tool.name
 
-    def test_idempotent_hints(self, clients):
+    def test_expected_table_covers_every_write_tool(self):
+        from hyperping.mcp_server._safety import TOOL_ACCESS, Access
+
+        writes = {n for n, a in TOOL_ACCESS.items() if a is not Access.READ}
+        assert set(EXPECTED_WRITE_HINTS) == writes
+
+    def test_overwriting_tools_are_never_marked_non_destructive(self, clients):
         server = _build(clients, allow_writes=True)
         ann = {t.name: _hints(t) for t in server._tool_manager.list_tools()}
-        assert ann["pause_monitor"]["idempotentHint"] is True
-        assert ann["update_monitor"]["idempotentHint"] is True
-        assert ann["create_monitor"]["idempotentHint"] is False
-        assert ann["add_subscriber"]["idempotentHint"] is False
+        for name in ("update_monitor", "pause_monitor", "update_status_page", "update_incident"):
+            assert ann[name]["destructiveHint"] is True, name
+        for name in ("resolve_incident", "resolve_outage", "create_monitor", "add_subscriber"):
+            assert ann[name]["idempotentHint"] is False, name
 
 
 class TestInstructions:
@@ -196,3 +245,71 @@ class TestRedaction:
         tool = next(t for t in server._tool_manager.list_tools() if t.name == "list_monitors")
         result = await tool.fn()
         assert "hunter2" not in repr(result)
+
+    def test_request_body_is_redacted(self):
+        from hyperping.mcp_server._safety import redact
+
+        out = redact({"request_body": "client_secret=BODYSECRET", "requestBody": {"a": 1}})
+        assert out == {"request_body": "[REDACTED]", "requestBody": "[REDACTED]"}
+        assert redact({"request_body": ""}) == {"request_body": ""}
+        assert redact({"request_body": None}) == {"request_body": None}
+
+    def test_camel_case_request_headers_are_redacted(self):
+        from hyperping.mcp_server._safety import redact
+
+        out = redact({"requestHeaders": [{"name": "A", "value": "v"}]})
+        assert out == {"requestHeaders": [{"name": "A", "value": "[REDACTED]"}]}
+
+    def test_url_userinfo_and_sensitive_query_params_are_redacted(self):
+        from hyperping.mcp_server._safety import redact
+
+        url = "https://user:pw@example.com:8443/x?api_key=QSECRET&page=2&Token=T&flag"
+        out = redact({"url": url})["url"]
+        assert "pw" not in out.replace("page", "")
+        assert "user" not in out
+        assert "QSECRET" not in out
+        assert "=T&" not in out and not out.endswith("=T")
+        assert "example.com:8443/x" in out
+        assert "page=2" in out
+
+    def test_url_without_secrets_is_unchanged(self):
+        from hyperping.mcp_server._safety import redact
+
+        url = "https://example.com/path?a=1&b=two#frag"
+        assert redact({"url": url}) == {"url": url}
+        assert redact({"url": "not a url"}) == {"url": "not a url"}
+
+    def test_non_string_values_under_sensitive_keys_are_kept(self):
+        from hyperping.mcp_server._safety import redact
+
+        assert redact({"password_protected": False, "tokens_used": 5}) == {
+            "password_protected": False,
+            "tokens_used": 5,
+        }
+
+    def test_tuples_are_traversed(self):
+        from hyperping.mcp_server._safety import redact
+
+        assert redact({"x": ({"token": "t"},)}) == {"x": [{"token": "[REDACTED]"}]}
+
+    async def test_call_tool_redacts_text_and_structured_content(self, clients):
+        import json
+
+        from hyperping.models import Monitor
+
+        client, _ = clients
+        client.get_monitor.return_value = Monitor.model_validate(
+            {
+                "uuid": "mon_1",
+                "name": "api",
+                "url": "https://user:pw@example.com/x?api_key=QSECRET",
+                "protocol": "http",
+                "request_body": "client_secret=BODYSECRET",
+                "request_headers": [{"name": "Authorization", "value": "Bearer s3cr3t"}],
+            }
+        )
+        server = _build(clients)
+        result = await server.call_tool("get_monitor", {"monitor_id": "mon_1"})
+        blob = repr(result) + json.dumps(result, default=repr)
+        for secret in ("s3cr3t", "QSECRET", "BODYSECRET", "user:pw"):
+            assert secret not in blob, secret

@@ -6,11 +6,12 @@ free of policy code:
 * **Gating**: every tool is classified in :data:`TOOL_ACCESS`. Read tools are
   always registered; write tools need ``allow_writes``; destructive tools
   (deletes, removals, paging on-call) additionally need ``allow_destructive``.
-* **Annotations**: each registered tool carries MCP ``ToolAnnotations`` derived
-  from that same classification, so clients can prompt before risky calls.
-* **Redaction**: secret-bearing values (monitored endpoints' request headers,
-  token/password/webhook fields) are removed from every tool result before it
-  reaches the model.
+* **Annotations**: each registered tool carries MCP ``ToolAnnotations`` with
+  explicit per-tool destructive/idempotent hints (see ``_WRITE_HINTS``), so
+  clients can prompt before risky calls.
+* **Redaction**: secret-bearing values (monitored endpoints' request headers and
+  body, URL userinfo and secret query parameters, token/password/webhook fields)
+  are removed from every tool result before it reaches the model.
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ import re
 from collections.abc import Callable
 from enum import Enum
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote_plus, urlsplit, urlunsplit
 
 from mcp.types import ToolAnnotations
 
@@ -118,16 +120,56 @@ TOOL_ACCESS: dict[str, Access] = {
     "get_outage_timeline": _R,
 }
 
-# Tools that create something or escalate are not idempotent; repeating them
-# repeats the effect. Everything else converges on the same state.
-_NON_IDEMPOTENT_PREFIXES = ("create_", "add_", "escalate_")
+# MCP hints for every non-read tool: (destructiveHint, idempotentHint). These are
+# deliberately independent of the gating tier. Per the MCP spec destructiveHint
+# False means "additive updates only", so anything that overwrites configuration
+# or switches monitoring off is True even when it needs only --allow-writes.
+_ADDITIVE = (False, False)  # creates/appends; repeating repeats the effect
+_OVERWRITES = (True, True)  # replaces or removes state; same input converges
+_OVERWRITES_ONCE = (True, False)  # changes state and records a new event per call
+_RESTORES = (False, True)  # reverts a pause/acknowledgement; converges
+_WRITE_HINTS: dict[str, tuple[bool, bool]] = {
+    "create_monitor": _ADDITIVE,
+    "update_monitor": _OVERWRITES,
+    "pause_monitor": _OVERWRITES,
+    "resume_monitor": _RESTORES,
+    "delete_monitor": _OVERWRITES,
+    "create_incident": _ADDITIVE,
+    "update_incident": _OVERWRITES,
+    "add_incident_update": _ADDITIVE,
+    "resolve_incident": _OVERWRITES_ONCE,
+    "delete_incident": _OVERWRITES,
+    "create_maintenance": _ADDITIVE,
+    "update_maintenance": _OVERWRITES,
+    "delete_maintenance": _OVERWRITES,
+    "create_outage": _ADDITIVE,
+    "acknowledge_outage": _RESTORES,
+    "resolve_outage": _OVERWRITES_ONCE,
+    "unacknowledge_outage": _OVERWRITES,
+    "escalate_outage": _OVERWRITES_ONCE,
+    "delete_outage": _OVERWRITES,
+    "create_status_page": _ADDITIVE,
+    "update_status_page": _OVERWRITES,
+    "add_subscriber": _ADDITIVE,
+    "delete_status_page": _OVERWRITES,
+    "remove_subscriber": _OVERWRITES,
+    "create_healthcheck": _ADDITIVE,
+    "update_healthcheck": _OVERWRITES,
+    "pause_healthcheck": _OVERWRITES,
+    "resume_healthcheck": _RESTORES,
+    "delete_healthcheck": _OVERWRITES,
+}
 
 
 def _annotations(name: str, access: Access) -> ToolAnnotations:
+    if access is Access.READ:
+        destructive, idempotent = False, True
+    else:
+        destructive, idempotent = _WRITE_HINTS[name]
     return ToolAnnotations(
         readOnlyHint=access is Access.READ,
-        destructiveHint=access is Access.DESTRUCTIVE,
-        idempotentHint=not name.startswith(_NON_IDEMPOTENT_PREFIXES),
+        destructiveHint=destructive,
+        idempotentHint=idempotent,
         # Every tool talks to the Hyperping API and returns third-party text.
         openWorldHint=True,
     )
@@ -144,18 +186,55 @@ _SENSITIVE_HEADER_LINE = re.compile(
 )
 
 
+def _normalized(key: str) -> str:
+    return key.replace("_", "").replace("-", "").lower()
+
+
+def _redact_url(url: str) -> str:
+    """Mask userinfo and the values of secret-looking query parameters."""
+    try:
+        parts = urlsplit(url)
+        host = parts.netloc.rpartition("@")[2]
+    except ValueError:
+        return url
+    changed = False
+    netloc = parts.netloc
+    if "@" in netloc:
+        netloc = f"{REDACTED}@{host}"
+        changed = True
+    pairs = []
+    for pair in parts.query.split("&"):
+        key, sep, _ = pair.partition("=")
+        if sep and _SENSITIVE_KEY.search(unquote_plus(key)):
+            pair = f"{key}={REDACTED}"
+            changed = True
+        pairs.append(pair)
+    if not changed:
+        return url
+    return urlunsplit((parts.scheme, netloc, parts.path, "&".join(pairs), parts.fragment))
+
+
 def redact(value: Any) -> Any:
     """Return a copy of *value* with secret-bearing fields replaced by a marker."""
-    if isinstance(value, list):
+    if isinstance(value, (list, tuple, set, frozenset)):
         return [redact(v) for v in value]
     if isinstance(value, dict):
         out: dict[Any, Any] = {}
         for key, item in value.items():
             name = str(key)
-            if name == "request_headers":
+            norm = _normalized(name)
+            if norm == "requestheaders":
                 out[key] = _redact_header_values(item)
-            elif _SENSITIVE_KEY.search(name) and item not in (None, "", [], {}):
+            elif norm == "requestbody" and item not in (None, "", [], {}):
                 out[key] = REDACTED
+            elif (
+                _SENSITIVE_KEY.search(name)
+                and isinstance(item, (str, list, tuple, dict))
+                and item not in ("", [], (), {})
+            ):
+                out[key] = REDACTED
+            elif norm.endswith("url") and isinstance(item, str):
+                out[key] = _redact_url(item)
             elif name == "headers" and isinstance(item, str):
                 out[key] = _SENSITIVE_HEADER_LINE.sub(rf"\1: {REDACTED}", item)
             else:

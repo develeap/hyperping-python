@@ -22,9 +22,7 @@ FAKE_PAGE = StatusPage.model_validate(
     }
 )
 
-FAKE_SUBSCRIBER = StatusPageSubscriber.model_validate(
-    {"id": "sub_1", "email": "user@example.com"}
-)
+FAKE_SUBSCRIBER = StatusPageSubscriber.model_validate({"id": "sub_1", "email": "user@example.com"})
 
 
 def _make_client() -> MagicMock:

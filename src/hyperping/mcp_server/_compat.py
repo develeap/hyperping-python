@@ -44,6 +44,9 @@ def is_loopback(host: str) -> bool:
     """Return True for ``localhost`` and loopback IP literals."""
     import ipaddress
 
+    host = host.strip().lower().rstrip(".")
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
     if host == "localhost":
         return True
     try:

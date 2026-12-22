@@ -203,9 +203,7 @@ class TestMaintenanceAPIClient:
         assert mw.uuid == "mw_new"
         assert mw.name == "New Maintenance"
 
-    def test_create_maintenance_rejects_too_many_statuspages(
-        self, client: HyperpingClient
-    ) -> None:
+    def test_create_maintenance_rejects_too_many_statuspages(self, client: HyperpingClient) -> None:
         """>51 status pages must raise, not silently phantom-fail.
 
         Hyperping's API accepts the create (returns a uuid) but never persists
@@ -224,9 +222,7 @@ class TestMaintenanceAPIClient:
             )
 
     @respx.mock
-    def test_create_maintenance_windows_chunks_statuspages(
-        self, client: HyperpingClient
-    ) -> None:
+    def test_create_maintenance_windows_chunks_statuspages(self, client: HyperpingClient) -> None:
         """>51 status pages are split across multiple windows of <=chunk_size."""
         import json
 
