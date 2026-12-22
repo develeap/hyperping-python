@@ -1,5 +1,6 @@
 """SDK errors must surface as clean messages and exit code 1, never tracebacks."""
 
+import re
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -10,6 +11,13 @@ from hyperping.cli._app import app
 from hyperping.exceptions import HyperpingAPIError, HyperpingAuthError
 
 runner = CliRunner()
+
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def plain(output: str) -> str:
+    """Strip ANSI styling (rich forces it when GITHUB_ACTIONS/FORCE_COLOR is set)."""
+    return _ANSI.sub("", output)
 
 # (module patched for get_client, argv after the global options)
 COMMANDS = [
@@ -55,7 +63,7 @@ def test_api_error_exits_cleanly(module: str, argv: list[str], error: HyperpingA
         result = runner.invoke(app, ["--api-key", "sk_test", *argv])
     assert result.exit_code == 1, result.output
     assert isinstance(result.exception, SystemExit), repr(result.exception)
-    assert str(error) in result.output
+    assert str(error) in plain(result.output)
 
 
 def test_invalid_incident_type_is_a_usage_error() -> None:
@@ -73,10 +81,23 @@ def test_invalid_incident_type_is_a_usage_error() -> None:
 
 def test_help_uses_the_real_command_name() -> None:
     result = runner.invoke(app, ["--help"])
-    assert "Usage: hyperping" in result.output
-    assert "hyp " not in result.output.replace("hyperping", "")
+    out = plain(result.output)
+    assert "Usage: hyperping" in out
+    assert "hyp " not in out.replace("hyperping", "")
 
 
 def test_version_output_uses_the_real_command_name() -> None:
     result = runner.invoke(app, ["--version"])
-    assert result.output.strip() == f"hyperping {__version__}"
+    assert plain(result.output).strip() == f"hyperping {__version__}"
+
+
+def test_error_text_with_rich_markup_is_printed_literally() -> None:
+    error = HyperpingAPIError("bad [/red] path [/v1/x]", status_code=500)
+    client = MagicMock()
+    client.list_monitors.side_effect = error
+    with patch("hyperping.cli._monitors.get_client", return_value=client):
+        result = runner.invoke(app, ["--api-key", "sk_test", "monitor", "list"])
+    assert result.exit_code == 1
+    assert isinstance(result.exception, SystemExit), repr(result.exception)
+    assert "[/red]" in plain(result.output)
+    assert "[/v1/x]" in plain(result.output)

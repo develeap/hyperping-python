@@ -74,6 +74,10 @@ packages = ["src/hyperping"]
 [tool.hatch.build.targets.sdist]
 exclude = [".claude/", ".github/", ".worktrees/", "dist/", "docs/plans/", "uv.lock", "BACKLOG.md"]
 
+[tool.uv]
+# Version is read dynamically from _version.py; rebuild the editable install when it changes.
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/hyperping/_version.py" }]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--cov=hyperping --cov-report=term-missing --cov-fail-under=85"

@@ -7,6 +7,7 @@ from typing import Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.panel import Panel
 from rich.table import Table
 
@@ -55,4 +56,4 @@ def print_success(message: str) -> None:
 
 def print_error(message: str) -> None:
     """Print an error message to stderr."""
-    _err_console.print(f"[red]{message}[/red]")
+    _err_console.print(f"[red]{escape(message)}[/red]")
