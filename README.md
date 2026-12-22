@@ -351,6 +351,22 @@ State for any path is readable via `client.circuit_breaker_state_for(path)`. In 
 
 This package ships a `py.typed` marker (PEP 561) and is fully typed. Works out of the box with mypy and pyright.
 
+### Tolerance to API changes
+
+Response models are lenient so a record is never dropped because Hyperping
+added a value this SDK version does not know yet. `Monitor.protocol` and
+`Monitor.http_method` keep unknown values as plain strings (known values still
+compare equal to `MonitorProtocol` / `HttpMethod` members), and a monitor with an
+empty `name` is accepted. Request models (`MonitorCreate`, `MonitorUpdate`, ...)
+stay strict and reject unknown enum values before anything is sent.
+
+List endpoints still skip a record that fails validation for any other reason
+(for example a missing required field), rather than failing the whole call. Each
+skip is logged at `WARNING` on the `hyperping` logger together with a
+`N of M ... records could not be parsed` summary. To observe skips in code, pass
+`on_skip` to `hyperping._utils.parse_list`:
+`on_skip(raw_record, exception)` is called once per skipped record.
+
 ## Contributing
 
 See [CONTRIBUTING.md](https://github.com/develeap/hyperping-python/blob/main/CONTRIBUTING.md).

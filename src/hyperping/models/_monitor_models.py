@@ -346,6 +346,21 @@ class Monitor(MonitorBase):
     paused: bool = Field(default=False, description="Whether monitor is paused")
     down: bool = Field(default=False, description="Whether monitor is currently down")
 
+    # Response-side relaxations. The create/update models stay strict, but a
+    # record the API already holds must never be dropped because it carries a
+    # value this SDK version does not know yet (new protocol, HTTP method) or
+    # an empty name. Known values are still stored as their plain string value
+    # (use_enum_values), so ``m.protocol == MonitorProtocol.DNS`` keeps working.
+    name: str = Field(..., max_length=255, description="Monitor display name")
+    protocol: MonitorProtocol | str = Field(  # type: ignore[assignment]
+        default=MonitorProtocol.HTTP,
+        description="Monitor protocol (http, port, icmp, dns, or a value newer than this SDK)",
+    )
+    http_method: HttpMethod | str = Field(  # type: ignore[assignment]
+        default=HttpMethod.GET,
+        description="HTTP method (a value newer than this SDK is kept as a plain string)",
+    )
+
     @model_validator(mode="before")
     @classmethod
     def normalize_monitor_response(cls, data: Any) -> Any:

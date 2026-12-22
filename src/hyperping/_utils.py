@@ -94,16 +94,22 @@ def parse_list(
     raw_items: list[Any],
     model_cls: type[T],
     label: str,
+    on_skip: Callable[[Any, Exception], None] | None = None,
 ) -> list[T]:
     """Validate a list of raw dicts into typed Pydantic model instances.
 
-    Items that fail validation are silently skipped with a warning log so
-    that a single malformed record never breaks a full-list response.
+    Items that fail validation are skipped, never raised, so that a single
+    malformed record does not break a full-list response. Every skip is logged
+    at WARNING with a total count; pass ``on_skip`` to observe them
+    programmatically (metrics, alerting, fail-fast in tests).
 
     Args:
         raw_items: List of raw dicts from the API.
         model_cls: Pydantic model class to validate against.
         label: Human-readable resource name for log messages (e.g., "monitor").
+        on_skip: Optional callback invoked as ``on_skip(raw_item, exc)`` for
+            each record that could not be parsed. Exceptions it raises
+            propagate to the caller.
 
     Returns:
         List of successfully validated model instances.
@@ -115,6 +121,8 @@ def parse_list(
             results.append(model_cls.model_validate(item))  # type: ignore[attr-defined]
         except (ValueError, ValidationError) as exc:
             skipped += 1
+            if on_skip is not None:
+                on_skip(item, exc)
             # Log a structural summary only. Pydantic's full ValidationError
             # string includes the offending input value, which can echo
             # sensitive data (subscriber emails, custom auth headers, etc.).
