@@ -195,7 +195,7 @@ class TestCreateServerWithAsyncClient:
 
     def test_async_client_registers_coroutine_tools(self, mock_async_client, mock_async_mcp_client):
         """Tools registered with async client are coroutine functions."""
-        import asyncio
+        import inspect
 
         from hyperping.mcp_server import create_mcp_server
 
@@ -207,11 +207,11 @@ class TestCreateServerWithAsyncClient:
             tools=["monitors"],
         )
         tool = next(t for t in server._tool_manager.list_tools() if t.name == "list_monitors")
-        assert asyncio.iscoroutinefunction(tool.fn)
+        assert inspect.iscoroutinefunction(tool.fn)
 
     def test_sync_client_registers_sync_tools(self, mock_client, mock_mcp_client):
         """Tools registered with sync client are plain functions."""
-        import asyncio
+        import inspect
 
         from hyperping.mcp_server import create_mcp_server
 
@@ -223,7 +223,7 @@ class TestCreateServerWithAsyncClient:
             tools=["monitors"],
         )
         tool = next(t for t in server._tool_manager.list_tools() if t.name == "list_monitors")
-        assert not asyncio.iscoroutinefunction(tool.fn)
+        assert not inspect.iscoroutinefunction(tool.fn)
 
     def test_total_tool_count_with_async_client(self, mock_async_client, mock_async_mcp_client):
         """Async client registers the same 62 tools as sync client."""
@@ -239,7 +239,7 @@ class TestCreateServerWithAsyncClient:
 
     def test_mixed_async_client_sync_mcp_client(self, mock_async_client, mock_mcp_client):
         """Async REST client with sync MCP client: REST tools are async, observability sync."""
-        import asyncio
+        import inspect
 
         from hyperping.mcp_server import create_mcp_server
 
@@ -254,5 +254,5 @@ class TestCreateServerWithAsyncClient:
         status = next(
             t for t in server._tool_manager.list_tools() if t.name == "get_status_summary"
         )
-        assert asyncio.iscoroutinefunction(list_m.fn)
-        assert not asyncio.iscoroutinefunction(status.fn)
+        assert inspect.iscoroutinefunction(list_m.fn)
+        assert not inspect.iscoroutinefunction(status.fn)

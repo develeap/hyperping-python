@@ -132,7 +132,7 @@ class HyperpingClient(
                 ``per_endpoint_circuit_breaker`` is ``True`` this same config
                 is applied to every per-path breaker.
             user_agent: Custom ``User-Agent`` header value. Defaults to
-                ``hyperping-python/0.1.0``.
+                ``hyperping-python/<version>``.
             per_endpoint_circuit_breaker: When ``True``, maintain an independent
                 breaker per *endpoint* so a single flaky endpoint does not
                 block traffic to healthy ones. By default the breaker key is

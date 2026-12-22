@@ -1,4 +1,4 @@
-"""hyp incident subcommands."""
+"""hyperping incident subcommands."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Annotated
 import typer
 
 from hyperping.cli._config import get_client
-from hyperping.cli._output import print_detail, print_error, print_success, print_table
-from hyperping.exceptions import HyperpingAPIError
+from hyperping.cli._errors import handle_api_errors
+from hyperping.cli._output import print_detail, print_success, print_table
 from hyperping.models import Incident, IncidentCreate, IncidentType, LocalizedText
 
 incident_app = typer.Typer(name="incident", help="Manage incidents.")
@@ -19,6 +19,7 @@ def _incident_row(i: Incident) -> list[object]:
 
 
 @incident_app.command("list")
+@handle_api_errors
 def incident_list(
     ctx: typer.Context,
     status: Annotated[str | None, typer.Option("--status", help="Filter by status")] = None,
@@ -34,6 +35,7 @@ def incident_list(
 
 
 @incident_app.command("create")
+@handle_api_errors
 def incident_create(
     ctx: typer.Context,
     title: Annotated[str, typer.Option("--title", help="Incident title (English)")],
@@ -47,17 +49,18 @@ def incident_create(
     api_key: str | None = ctx.obj.get("api_key")
     json_mode: bool = ctx.obj.get("json", False)
     client = get_client(api_key)
+    try:
+        parsed_type = IncidentType(incident_type) if incident_type else IncidentType.INCIDENT
+    except ValueError as exc:
+        allowed = ", ".join(t.value for t in IncidentType)
+        raise typer.BadParameter(f"must be one of: {allowed}", param_hint="--type") from exc
     payload = IncidentCreate(
         title=LocalizedText.from_string(title),
         text=LocalizedText.from_string(text),
-        type=IncidentType(incident_type) if incident_type else IncidentType.INCIDENT,
+        type=parsed_type,
         statuspages=[statuspage],
     )
-    try:
-        incident = client.create_incident(payload)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    incident = client.create_incident(payload)
     fields = {
         "uuid": incident.uuid,
         "title": incident.title_en,
@@ -69,6 +72,7 @@ def incident_create(
 
 
 @incident_app.command("resolve")
+@handle_api_errors
 def incident_resolve(
     ctx: typer.Context,
     incident_id: Annotated[str, typer.Argument(help="Incident UUID")],
@@ -77,9 +81,5 @@ def incident_resolve(
     """Resolve an incident."""
     api_key: str | None = ctx.obj.get("api_key")
     client = get_client(api_key)
-    try:
-        incident = client.resolve_incident(incident_id, message=message)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    incident = client.resolve_incident(incident_id, message=message)
     print_success(f"Incident {incident.uuid} resolved.")

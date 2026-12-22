@@ -1,4 +1,4 @@
-"""Main hyp CLI application."""
+"""Main hyperping CLI application."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from hyperping.cli._statuspages import statuspage_app
 from hyperping.cli._tenant import tenant_app
 
 app = typer.Typer(
-    name="hyp",
+    name="hyperping",
     help="Hyperping CLI: manage monitors, incidents, and status pages.",
     no_args_is_help=True,
 )
@@ -26,7 +26,7 @@ app.add_typer(tenant_app, name="tenant")
 
 def _version_callback(value: bool) -> None:
     if value:
-        typer.echo(f"hyp {__version__}")
+        typer.echo(f"hyperping {__version__}")
         raise typer.Exit()
 
 

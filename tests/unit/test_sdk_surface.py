@@ -375,6 +375,8 @@ class TestAllExports:
         missing = self.EXPECTED_EXPORTS - actual
         assert not missing, f"Missing from __all__: {missing}"
 
+    # __all__ still lists deprecated aliases; touching them warns by design.
+    @pytest.mark.filterwarnings("ignore::DeprecationWarning")
     def test_all_entries_are_importable(self) -> None:
         for name in client_pkg.__all__:
             assert hasattr(client_pkg, name), f"{name} in __all__ but not importable"
