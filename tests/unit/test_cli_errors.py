@@ -19,6 +19,7 @@ def plain(output: str) -> str:
     """Strip ANSI styling (rich forces it when GITHUB_ACTIONS/FORCE_COLOR is set)."""
     return _ANSI.sub("", output)
 
+
 # (module patched for get_client, argv after the global options)
 COMMANDS = [
     ("_monitors", ["monitor", "list"]),
@@ -44,21 +45,23 @@ COMMANDS = [
 )
 def test_api_error_exits_cleanly(module: str, argv: list[str], error: HyperpingAPIError) -> None:
     client = MagicMock()
-    client.configure_mock(**{
-        name: MagicMock(side_effect=error)
-        for name in (
-            "list_monitors",
-            "get_monitor",
-            "pause_monitor",
-            "resume_monitor",
-            "list_incidents",
-            "create_incident",
-            "resolve_incident",
-            "get_status_page",
-            "list_subscribers",
-            "create_status_page",
-        )
-    })
+    client.configure_mock(
+        **{
+            name: MagicMock(side_effect=error)
+            for name in (
+                "list_monitors",
+                "get_monitor",
+                "pause_monitor",
+                "resume_monitor",
+                "list_incidents",
+                "create_incident",
+                "resolve_incident",
+                "get_status_page",
+                "list_subscribers",
+                "create_status_page",
+            )
+        }
+    )
     with patch(f"hyperping.cli.{module}.get_client", return_value=client):
         result = runner.invoke(app, ["--api-key", "sk_test", *argv])
     assert result.exit_code == 1, result.output

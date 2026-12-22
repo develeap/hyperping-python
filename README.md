@@ -65,6 +65,7 @@ An async-first client is available for use with `asyncio` and `anyio`-based fram
 ```python
 from hyperping import AsyncHyperpingClient
 
+
 async def main():
     async with AsyncHyperpingClient(api_key="sk_...") as client:
         monitors = await client.list_monitors()
@@ -80,6 +81,7 @@ An async MCP client is also available:
 
 ```python
 from hyperping import AsyncHyperpingMcpClient
+
 
 async def main():
     async with AsyncHyperpingMcpClient(api_key="sk_...") as mcp:
@@ -109,23 +111,23 @@ client = HyperpingClient(api_key=os.environ["HYPERPING_API_KEY"])
 
 ```python
 monitors = client.list_monitors()
-monitor  = client.get_monitor("mon_uuid")
-created  = client.create_monitor(MonitorCreate(name="API", url="https://api.example.com"))
+monitor = client.get_monitor("mon_uuid")
+created = client.create_monitor(MonitorCreate(name="API", url="https://api.example.com"))
 client.pause_monitor("mon_uuid")
 client.resume_monitor("mon_uuid")
 client.delete_monitor("mon_uuid")
 
 # Reports
 reports = client.get_all_reports(period="30d")
-report  = client.get_monitor_report("mon_uuid", period="7d")
+report = client.get_monitor_report("mon_uuid", period="7d")
 ```
 
 ### Incidents
 
 ```python
 incidents = client.list_incidents()
-incident  = client.get_incident("inci_uuid")
-created   = client.create_incident(IncidentCreate(...))
+incident = client.get_incident("inci_uuid")
+created = client.create_incident(IncidentCreate(...))
 client.add_incident_update("inci_uuid", AddIncidentUpdateRequest(...))
 client.resolve_incident("inci_uuid", "Fixed")
 client.delete_incident("inci_uuid")
@@ -135,7 +137,7 @@ client.delete_incident("inci_uuid")
 
 ```python
 windows = client.list_maintenance()
-window  = client.get_maintenance("mw_uuid")
+window = client.get_maintenance("mw_uuid")
 created = client.create_maintenance(MaintenanceCreate(...))
 client.update_maintenance("mw_uuid", MaintenanceUpdate(name="New name"))
 client.delete_maintenance("mw_uuid")
@@ -148,8 +150,8 @@ in_maint = client.is_monitor_in_maintenance("mon_uuid")
 ### Outages
 
 ```python
-outages = client.list_outages()              # auto-fetches all pages
-outages = client.list_outages(page=0)        # single page
+outages = client.list_outages()  # auto-fetches all pages
+outages = client.list_outages(page=0)  # single page
 client.acknowledge_outage("out_uuid", message="On it")
 client.resolve_outage("out_uuid", message="Fixed")
 client.escalate_outage("out_uuid")
@@ -158,16 +160,16 @@ client.escalate_outage("out_uuid")
 ### Status Pages
 
 ```python
-pages = client.list_status_pages(search="prod")    # auto-fetches all pages
-pages = client.list_status_pages(page=0)            # single page
-page  = client.get_status_page("sp_uuid")
+pages = client.list_status_pages(search="prod")  # auto-fetches all pages
+pages = client.list_status_pages(page=0)  # single page
+page = client.get_status_page("sp_uuid")
 created = client.create_status_page(StatusPageCreate(name="Prod", subdomain="prod-status"))
 client.update_status_page("sp_uuid", StatusPageUpdate(name="Production Status"))
 client.delete_status_page("sp_uuid")
 
 # Subscribers
-subs = client.list_subscribers("sp_uuid")           # auto-fetches all pages
-sub  = client.add_subscriber("sp_uuid", "user@example.com")
+subs = client.list_subscribers("sp_uuid")  # auto-fetches all pages
+sub = client.add_subscriber("sp_uuid", "user@example.com")
 client.remove_subscriber("sp_uuid", sub.id)
 ```
 
@@ -265,7 +267,7 @@ summary = mcp.get_status_summary()
 
 ```python
 checks = client.list_healthchecks()
-check  = client.get_healthcheck("hc_uuid")
+check = client.get_healthcheck("hc_uuid")
 created = client.create_healthcheck(HealthcheckCreate(name="Nightly Job", period=86400, grace=3600))
 client.update_healthcheck("hc_uuid", HealthcheckUpdate(grace=7200))
 client.pause_healthcheck("hc_uuid")
@@ -280,6 +282,7 @@ you stop iterating (`break`, cancel the task, or an unrecoverable error).
 
 ```python
 from hyperping import AsyncHyperpingClient
+
 
 async def watch():
     async with AsyncHyperpingClient(api_key="sk_...") as client:
@@ -492,6 +495,7 @@ If you need different bucketing (e.g. one breaker per resource UUID, or a single
 def per_resource(path: str) -> str:
     # one breaker per literal request path
     return path.split("?", 1)[0]
+
 
 client = HyperpingClient(
     api_key="sk_...",

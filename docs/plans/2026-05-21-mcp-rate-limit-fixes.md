@@ -159,8 +159,11 @@ In `initialize()`, on success after `self._send_rpc("notifications/initialized",
 try:
     result = self._send_rpc(
         "initialize",
-        {"protocolVersion": _PROTOCOL_VERSION, "capabilities": {},
-         "clientInfo": {"name": "hyperping-python", "version": __version__}},
+        {
+            "protocolVersion": _PROTOCOL_VERSION,
+            "capabilities": {},
+            "clientInfo": {"name": "hyperping-python", "version": __version__},
+        },
     )
     self._send_rpc("notifications/initialized", is_notification=True)
 except HyperpingRateLimitError as exc:
@@ -228,6 +231,7 @@ def initialize(self) -> dict[str, Any]:
             # else an empty dict (the only reason to re-call is informational).
             return self._init_result
         return self._initialize_locked()
+
 
 def _initialize_locked(self) -> dict[str, Any]:
     # Assumes self._lock is held.
@@ -517,7 +521,7 @@ def test_jsonrpc_rate_limit_classified_as_rate_limit_error():
                 "error": {
                     "code": -32000,
                     "message": 'Hyperping MCP rate limit exceeded for "initialize" '
-                               "(5/5 per minute). Retry after 32s.",
+                    "(5/5 per minute). Retry after 32s.",
                 },
             },
         )
@@ -679,7 +683,7 @@ async def test_jsonrpc_rate_limit_classified_as_rate_limit_error():
                 "error": {
                     "code": -32000,
                     "message": 'Hyperping MCP rate limit exceeded for "initialize" '
-                               "(5/5 per minute). Retry after 32s.",
+                    "(5/5 per minute). Retry after 32s.",
                 },
             },
         )
@@ -776,8 +780,10 @@ def test_concurrent_first_call_single_initialize():
 
     t1 = threading.Thread(target=hit)
     t2 = threading.Thread(target=hit)
-    t1.start(); t2.start()
-    t1.join(); t2.join()
+    t1.start()
+    t2.start()
+    t1.join()
+    t2.join()
 
     # Expected: exactly 4 POSTs total — one initialize, one notification, two tool calls.
     assert init_route.call_count == 4
@@ -820,6 +826,7 @@ def initialize(self) -> dict[str, Any]:
         if self._initialized:
             return self._init_result
         return self._initialize_locked()
+
 
 def _initialize_locked(self) -> dict[str, Any]:
     """Perform the handshake. Assumes self._init_lock is held."""
@@ -939,6 +946,7 @@ async def initialize(self) -> dict[str, Any]:
             return self._init_result
         return await self._initialize_locked()
 
+
 async def _initialize_locked(self) -> dict[str, Any]:
     remaining = self._init_blocked_until - time.monotonic()
     if remaining > 0:
@@ -1002,9 +1010,7 @@ Add to `tests/unit/test_mcp_transport.py`:
 def test_initialize_rate_limit_latches_cooloff(monkeypatch):
     """After a rate-limited initialize, further call_tool calls short-circuit."""
     fake_now = {"t": 1000.0}
-    monkeypatch.setattr(
-        "hyperping._mcp_transport.time.monotonic", lambda: fake_now["t"]
-    )
+    monkeypatch.setattr("hyperping._mcp_transport.time.monotonic", lambda: fake_now["t"])
 
     rl_response = httpx.Response(
         200,
@@ -1014,7 +1020,7 @@ def test_initialize_rate_limit_latches_cooloff(monkeypatch):
             "error": {
                 "code": -32000,
                 "message": 'Hyperping MCP rate limit exceeded for "initialize" '
-                           "(5/5 per minute). Retry after 30s.",
+                "(5/5 per minute). Retry after 30s.",
             },
         },
     )
@@ -1039,9 +1045,7 @@ def test_initialize_rate_limit_latches_cooloff(monkeypatch):
 def test_initialize_cooloff_clears_after_deadline(monkeypatch):
     """Once the cool-off elapses, initialize is attempted again."""
     fake_now = {"t": 1000.0}
-    monkeypatch.setattr(
-        "hyperping._mcp_transport.time.monotonic", lambda: fake_now["t"]
-    )
+    monkeypatch.setattr("hyperping._mcp_transport.time.monotonic", lambda: fake_now["t"])
 
     rl_msg = {
         "jsonrpc": "2.0",
@@ -1067,9 +1071,9 @@ def test_initialize_cooloff_clears_after_deadline(monkeypatch):
     respx.post(MCP_URL).mock(
         side_effect=[
             httpx.Response(200, json=rl_msg),  # first initialize: rate-limited
-            ok_init,                            # second initialize: success
-            httpx.Response(202),                # notifications/initialized
-            ok_tool,                            # tool call
+            ok_init,  # second initialize: success
+            httpx.Response(202),  # notifications/initialized
+            ok_tool,  # tool call
         ]
     )
 
@@ -1100,7 +1104,7 @@ In `src/hyperping/_mcp_transport.py`, the `call_tool` block now reads:
 ```python
 def call_tool(self, tool_name: str, arguments: dict[str, Any] | None = None) -> Any:
     self.initialize()  # idempotent, latch-aware, raises HyperpingRateLimitError
-                       # if init is rate-limited or still under cool-off
+    # if init is rate-limited or still under cool-off
     ...
 ```
 
@@ -1179,7 +1183,9 @@ def test_rate_limit_is_not_retried_by_call_tool():
     """call_tool's transient retry loop must NOT retry HyperpingRateLimitError."""
     route = respx.post(MCP_URL).mock(
         return_value=httpx.Response(
-            429, text="Rate limited", headers={"retry-after": "5"},
+            429,
+            text="Rate limited",
+            headers={"retry-after": "5"},
         ),
     )
     transport = McpTransport(api_key="sk_test", base_url=MCP_URL, max_retries=3)
@@ -1286,7 +1292,9 @@ def test_ensure_initialized_delegates_to_transport():
 def test_ensure_initialized_propagates_rate_limit():
     client = make_client()
     client._transport.initialize.side_effect = HyperpingRateLimitError(
-        "rate limited on initialize", retry_after=30, status_code=200,
+        "rate limited on initialize",
+        retry_after=30,
+        status_code=200,
     )
     with pytest.raises(HyperpingRateLimitError) as exc_info:
         client.ensure_initialized()
@@ -1446,11 +1454,12 @@ with respx.mock:
         return_value=httpx.Response(
             200,
             json={
-                "jsonrpc": "2.0", "id": 1,
+                "jsonrpc": "2.0",
+                "id": 1,
                 "error": {
                     "code": -32000,
                     "message": 'Hyperping MCP rate limit exceeded for "initialize" '
-                               "(5/5 per minute). Retry after 32s.",
+                    "(5/5 per minute). Retry after 32s.",
                 },
             },
         ),
