@@ -11,11 +11,11 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from hyperping._async_client import AsyncHyperpingClient
     from hyperping.client import HyperpingClient
-    from hyperping.mcp_server._compat import MCPServer
+    from hyperping.mcp_server._safety import ToolRegistrar
 
 
 def register_incident_tools(
-    mcp: MCPServer,
+    mcp: ToolRegistrar,
     client: HyperpingClient | AsyncHyperpingClient,
 ) -> None:
     """Register incident tools on *mcp*."""

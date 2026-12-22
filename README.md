@@ -258,6 +258,53 @@ client.resume_healthcheck("hc_uuid")
 client.delete_healthcheck("hc_uuid")
 ```
 
+## MCP server
+
+`pip install 'hyperping[mcp-server]'` adds an MCP server that exposes Hyperping to
+MCP clients (desktop assistants, IDE integrations, ...).
+
+```bash
+export HYPERPING_API_KEY=sk_...
+python -m hyperping.mcp_server                    # read-only (default)
+python -m hyperping.mcp_server --allow-writes     # + create/update/pause/resume/resolve/...
+python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*, remove_subscriber, escalate_outage
+```
+
+### MCP server safety
+
+- **Read-only by default.** Only `list_*`, `get_*`, `search_*` and `is_*` tools are
+  registered until you pass `--allow-writes` (env `HYPERPING_MCP_ALLOW_WRITES=1`).
+  Deletes, subscriber removal and `escalate_outage` also need `--allow-destructive`
+  (env `HYPERPING_MCP_ALLOW_DESTRUCTIVE=1`), which requires `--allow-writes`.
+  `create_mcp_server(allow_writes=..., allow_destructive=...)` has the same
+  switches, both `False` by default. Use `--tools monitors,incidents` to narrow
+  the exposed groups further.
+- **Tool annotations.** Every tool declares `readOnlyHint`, `destructiveHint`,
+  `idempotentHint` and `openWorldHint` so clients can ask for confirmation before
+  risky calls. Keep that confirmation on for write tools.
+- **Secret redaction.** Before results reach the model, these are replaced with
+  `[REDACTED]`: the values of monitor request headers (names are kept), a
+  non-empty monitor `request_body`, the userinfo (`user:pass@`) and the values of
+  secret-looking query parameters (token, secret, password, api key, ...) in any
+  `*url` field, any string/list/object value under a key named like a token,
+  secret, password, cookie, API key, authorization, credential or webhook, and
+  sensitive lines of probe-log header blobs. Not redacted: other URL parts,
+  free text (names, messages, subscriber emails and similar contact data),
+  and secrets stored under key names that do not match those patterns.
+- **Untrusted output.** Monitor names, incident and outage messages, probe logs and
+  other text in tool results are written by third parties and may contain
+  instructions aimed at the model (prompt injection). Do not give an agent that
+  reads untrusted data access to write or destructive tools unless you review each
+  call, and prefer a dedicated, least-privilege API key.
+- **Network transports.** `stdio` is the default. `--transport sse` and
+  `--transport streamable-http` bind to `--host 127.0.0.1 --port 8080`. The server has
+  no authentication of its own, so binding to anything but loopback is refused unless
+  you pass `--allow-remote`; do that only behind an authenticating proxy or on a
+  private network.
+- **API key handling.** Prefer `HYPERPING_API_KEY` or `--api-key-file PATH`.
+  `--api-key` still works but the key is visible to other users in the process
+  list, and the server prints a warning.
+
 ## Error Handling
 
 ```python
@@ -350,6 +397,33 @@ State for any path is readable via `client.circuit_breaker_state_for(path)`. In 
 ## Type Safety
 
 This package ships a `py.typed` marker (PEP 561) and is fully typed. Works out of the box with mypy and pyright.
+
+### Tolerance to API changes
+
+Response models are lenient so a monitor is not dropped because Hyperping
+added a protocol or HTTP method this SDK version does not know yet. `Monitor.protocol` and
+`Monitor.http_method` keep unknown values as plain strings (known values still
+compare equal to `MonitorProtocol` / `HttpMethod` members), and a monitor with an
+empty `name` is accepted. Request models (`MonitorCreate`, `MonitorUpdate`, ...)
+stay strict and reject unknown enum values before anything is sent.
+
+List endpoints still skip a record that fails validation for any other reason
+(for example a missing required field), rather than failing the whole call. Each
+skip is logged at `WARNING` on the `hyperping` logger together with a
+`N of M ... records could not be parsed` summary. To observe skips in code, wrap
+the call in `hyperping.observe_parse_skips`; the callback receives
+`(raw_record, exception)` once per skipped record, for sync and async clients
+alike:
+
+```python
+from hyperping import HyperpingClient, observe_parse_skips
+
+skipped = []
+with observe_parse_skips(lambda raw, exc: skipped.append(raw)):
+    monitors = client.list_monitors()
+```
+
+The raw record can contain sensitive data, so do not log it verbatim.
 
 ## Contributing
 

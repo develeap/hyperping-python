@@ -14,11 +14,11 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.mcp_client import HyperpingMcpClient
-    from hyperping.mcp_server._compat import MCPServer
+    from hyperping.mcp_server._safety import ToolRegistrar
 
 
 def register_observability_tools(
-    mcp: MCPServer,
+    mcp: ToolRegistrar,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient,
 ) -> None:
     """Register observability tools on *mcp*."""
