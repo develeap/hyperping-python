@@ -353,8 +353,8 @@ This package ships a `py.typed` marker (PEP 561) and is fully typed. Works out o
 
 ### Tolerance to API changes
 
-Response models are lenient so a record is never dropped because Hyperping
-added a value this SDK version does not know yet. `Monitor.protocol` and
+Response models are lenient so a monitor is not dropped because Hyperping
+added a protocol or HTTP method this SDK version does not know yet. `Monitor.protocol` and
 `Monitor.http_method` keep unknown values as plain strings (known values still
 compare equal to `MonitorProtocol` / `HttpMethod` members), and a monitor with an
 empty `name` is accepted. Request models (`MonitorCreate`, `MonitorUpdate`, ...)
@@ -363,9 +363,20 @@ stay strict and reject unknown enum values before anything is sent.
 List endpoints still skip a record that fails validation for any other reason
 (for example a missing required field), rather than failing the whole call. Each
 skip is logged at `WARNING` on the `hyperping` logger together with a
-`N of M ... records could not be parsed` summary. To observe skips in code, pass
-`on_skip` to `hyperping._utils.parse_list`:
-`on_skip(raw_record, exception)` is called once per skipped record.
+`N of M ... records could not be parsed` summary. To observe skips in code, wrap
+the call in `hyperping.observe_parse_skips`; the callback receives
+`(raw_record, exception)` once per skipped record, for sync and async clients
+alike:
+
+```python
+from hyperping import HyperpingClient, observe_parse_skips
+
+skipped = []
+with observe_parse_skips(lambda raw, exc: skipped.append(raw)):
+    monitors = client.list_monitors()
+```
+
+The raw record can contain sensitive data, so do not log it verbatim.
 
 ## Contributing
 

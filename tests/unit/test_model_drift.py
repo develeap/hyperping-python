@@ -8,6 +8,7 @@ import pytest
 import respx
 from pydantic import BaseModel, ValidationError
 
+from hyperping import AsyncHyperpingClient, observe_parse_skips
 from hyperping._utils import parse_list
 from hyperping.client import HyperpingClient
 from hyperping.endpoints import API_BASE, Endpoint
@@ -160,3 +161,68 @@ class TestParseListObservability:
         called: list[Any] = []
         parse_list([{"n": 1}], _Strict, "thing", on_skip=lambda *a: called.append(a))
         assert called == []
+
+
+class TestPublicSkipHook:
+    @respx.mock
+    def test_list_monitors_reports_skipped_record(self) -> None:
+        good = _monitor("mon_1")
+        bad = {"name": "no-uuid"}
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, json=[good, bad])
+        )
+        seen: list[tuple[Any, Exception]] = []
+        client = HyperpingClient(api_key="k")
+        with observe_parse_skips(lambda raw, exc: seen.append((raw, exc))):
+            monitors = client.list_monitors()
+        assert [m.uuid for m in monitors] == ["mon_1"]
+        assert len(seen) == 1
+        assert seen[0][0] == bad
+        assert isinstance(seen[0][1], ValueError)
+
+    @respx.mock
+    def test_hook_not_active_outside_context(self) -> None:
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, json=[{"name": "x"}])
+        )
+        seen: list[Any] = []
+        with observe_parse_skips(lambda raw, exc: seen.append(raw)):
+            pass
+        assert HyperpingClient(api_key="k").list_monitors() == []
+        assert seen == []
+
+    @respx.mock
+    async def test_async_list_monitors_reports_skipped_record(self) -> None:
+        bad = {"name": "no-uuid"}
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, json=[_monitor("mon_1"), bad])
+        )
+        seen: list[Any] = []
+        async with AsyncHyperpingClient(api_key="k") as client:
+            with observe_parse_skips(lambda raw, exc: seen.append(raw)):
+                monitors = await client.list_monitors()
+        assert len(monitors) == 1
+        assert seen == [bad]
+
+    def test_nested_contexts_restore_outer_hook(self) -> None:
+        outer: list[Any] = []
+        inner: list[Any] = []
+        with observe_parse_skips(lambda raw, exc: outer.append(raw)):
+            with observe_parse_skips(lambda raw, exc: inner.append(raw)):
+                parse_list([{"n": "a"}], _Strict, "thing")
+            parse_list([{"n": "b"}], _Strict, "thing")
+        assert inner == [{"n": "a"}]
+        assert outer == [{"n": "b"}]
+
+    def test_raising_hook_still_logs(self, caplog: pytest.LogCaptureFixture) -> None:
+        def boom(raw: Any, exc: Exception) -> None:
+            raise RuntimeError("fail fast")
+
+        with caplog.at_level(logging.WARNING, logger="hyperping"):
+            with pytest.raises(RuntimeError):
+                parse_list([{"n": "x"}], _Strict, "thing", on_skip=boom)
+        assert any("Failed to parse thing data" in r.getMessage() for r in caplog.records)
+
+    def test_on_skip_is_keyword_only(self) -> None:
+        with pytest.raises(TypeError):
+            parse_list([], _Strict, "thing", lambda *a: None)  # type: ignore[misc]

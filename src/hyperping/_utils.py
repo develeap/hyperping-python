@@ -7,7 +7,9 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any, TypeVar
 
 from pydantic import ValidationError
@@ -18,6 +20,35 @@ T = TypeVar("T")
 _RESOURCE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 logger = logging.getLogger(__name__)
+
+SkipCallback = Callable[[Any, Exception], None]
+
+_skip_hook: ContextVar[SkipCallback | None] = ContextVar("hyperping_skip_hook", default=None)
+
+
+@contextmanager
+def observe_parse_skips(callback: SkipCallback) -> Iterator[None]:
+    """Observe list records the SDK skipped because they failed validation.
+
+    Within the ``with`` block, every client call made from the current thread or
+    asyncio task (sync and async clients, pagination, streaming) invokes
+    ``callback(raw_record, exception)`` once per skipped record. The hook is
+    scoped with a context variable, so it does not leak across tasks or threads.
+
+    The raw record can contain sensitive data (subscriber emails, auth
+    headers); do not log it verbatim. An exception raised by the callback
+    propagates to the caller of the client method (useful to fail fast in tests).
+
+    Example::
+
+        with observe_parse_skips(lambda raw, exc: metrics.incr("hyperping.skipped")):
+            monitors = client.list_monitors()
+    """
+    token = _skip_hook.set(callback)
+    try:
+        yield
+    finally:
+        _skip_hook.reset(token)
 
 
 def expect_dict(response: Any, context: str = "API response") -> dict[str, Any]:
@@ -94,26 +125,31 @@ def parse_list(
     raw_items: list[Any],
     model_cls: type[T],
     label: str,
-    on_skip: Callable[[Any, Exception], None] | None = None,
+    *,
+    on_skip: SkipCallback | None = None,
 ) -> list[T]:
     """Validate a list of raw dicts into typed Pydantic model instances.
 
     Items that fail validation are skipped, never raised, so that a single
     malformed record does not break a full-list response. Every skip is logged
     at WARNING with a total count; pass ``on_skip`` to observe them
-    programmatically (metrics, alerting, fail-fast in tests).
+    programmatically (metrics, alerting, fail-fast in tests). When ``on_skip``
+    is not given, the hook installed by :func:`observe_parse_skips` (if any) is
+    used.
 
     Args:
         raw_items: List of raw dicts from the API.
         model_cls: Pydantic model class to validate against.
         label: Human-readable resource name for log messages (e.g., "monitor").
         on_skip: Optional callback invoked as ``on_skip(raw_item, exc)`` for
-            each record that could not be parsed. Exceptions it raises
-            propagate to the caller.
+            each record that could not be parsed. The raw record may hold
+            sensitive data, so do not log it verbatim. Exceptions it raises
+            propagate to the caller (after the skip has been logged).
 
     Returns:
         List of successfully validated model instances.
     """
+    hook = on_skip if on_skip is not None else _skip_hook.get()
     results: list[T] = []
     skipped = 0
     for item in raw_items:
@@ -121,8 +157,6 @@ def parse_list(
             results.append(model_cls.model_validate(item))  # type: ignore[attr-defined]
         except (ValueError, ValidationError) as exc:
             skipped += 1
-            if on_skip is not None:
-                on_skip(item, exc)
             # Log a structural summary only. Pydantic's full ValidationError
             # string includes the offending input value, which can echo
             # sensitive data (subscriber emails, custom auth headers, etc.).
@@ -140,6 +174,8 @@ def parse_list(
                     label,
                     type(exc).__name__,
                 )
+            if hook is not None:
+                hook(item, exc)
 
     if skipped:
         logger.warning(

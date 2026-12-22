@@ -14,11 +14,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   compatibility shim (`hyperping.mcp_server._compat`) picks whichever the
   installed SDK provides, so `mcp` 1.x keeps working. The public API of
   `create_mcp_server` is unchanged.
+- `hyperping.observe_parse_skips(callback)` context manager: observe list
+  records skipped because they failed validation (sync and async clients).
 
 ### Changed
 
+- `Monitor.protocol` and `Monitor.http_method` are now typed `Enum | str` on
+  responses so unknown values from the API are kept instead of dropping the
+  monitor.
 - Refreshed `uv.lock` (clears advisories on `opentelemetry-api` and in dev
   tooling); development now runs against `mcp` 2.4 and `mypy` 2.5.
+
+### Fixed
+
+- A monitor with an unknown `protocol` / `http_method` or an empty `name` is no
+  longer silently dropped from list results.
 
 ## [1.9.0] - 2026-07-14
 
