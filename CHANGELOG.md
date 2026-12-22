@@ -7,18 +7,78 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+### Breaking changes / upgrade notes
 
-- Support for `mcp` 2.x in the `mcp-server` extra (range is now
-  `mcp>=1.27,<3`). `mcp` 2 renamed `FastMCP` to `MCPServer`; a small
-  compatibility shim (`hyperping.mcp_server._compat`) picks whichever the
-  installed SDK provides, so `mcp` 1.x keeps working. The public API of
-  `create_mcp_server` is unchanged.
+- **The HTTP layer moved from `httpx` to `httpx2` (>=2.4,<3.0)** (#38). The
+  public client API is unchanged, but code that depended on the old library
+  must change:
+  - `httpx` is no longer a dependency of this package. Exceptions from the
+    transport (timeouts, connection errors) are still wrapped in
+    `HyperpingAPIError`, but the wrapped exception on `__cause__` is now an
+    `httpx2` exception, so `isinstance(exc.__cause__, httpx.TimeoutException)`
+    no longer matches. Import `httpx2` instead.
+  - Tests that mock the SDK with `respx` need `respx>=0.22` and must register
+    the `httpcore2` classes with respx's `HTTPCoreMocker` (see
+    `tests/unit/conftest.py`); a plain `@respx.mock` no longer intercepts the
+    SDK's requests.
+- The `cli` extra no longer asks for `typer[all]` (#73); it is plain
+  `typer>=0.13,<1.0`. `typer` no longer ships an `all` extra and `uv` warned
+  about it on every resolve. The lower bounds of `typer` (0.12 to 0.13),
+  `respx` (0.21 to 0.22), `pytest-cov` and `pytest-asyncio` (0.23 to 1.0)
+  were raised to the oldest versions the code and test suite actually work
+  with; they were previously untested and wrong.
 
 ### Changed
 
-- Refreshed `uv.lock` (clears advisories on `opentelemetry-api` and in dev
-  tooling); development now runs against `mcp` 2.4 and `mypy` 2.5.
+- The package description now states that this is an unofficial community SDK.
+
+### Added
+
+- **Async streaming helpers** on `AsyncHyperpingClient` (#39, #40, #42, #45):
+  `stream_alerts()` yields an `Alert` on each monitor up/down transition and
+  `stream_incident_updates(incident_uuid)` yields each new `IncidentUpdate`
+  once. Both poll (`poll_interval`, default 30 s) and tolerate transient
+  poll-cycle failures via `max_errors` (default 3); auth and rate-limit errors
+  always re-raise immediately. `Alert` and `AlertType` are exported from the
+  package root. The `Alert` model is provisional until Hyperping ships a
+  dedicated alerts endpoint.
+- **OpenTelemetry instrumentation** (#39, #40), enabled by the new `otel`
+  extra (`pip install hyperping[otel]`). REST calls (sync and async) and MCP
+  JSON-RPC calls are wrapped in spans (`hyperping <METHOD> <path>` and
+  `hyperping.mcp tools/call`) carrying `http.request.method`, `url.full`,
+  `server.address`, `rpc.method` and `hyperping.sdk.version`; errors are
+  recorded on the span. Without `opentelemetry-api` installed it is a no-op.
+- **MCP server** (#43, #46, #72), enabled by the new `mcp-server` extra
+  (`mcp>=1.27,<3`). `hyperping.create_mcp_server()` builds an MCP server with
+  Hyperping tools in seven groups (monitors, incidents, maintenance, outages,
+  statuspages, healthchecks, observability) and accepts sync or async
+  clients. It can also be started with `python -m hyperping.mcp_server`
+  (`--api-key` or `HYPERPING_API_KEY`, `--transport stdio|sse`, `--port`,
+  `--tools`, `--name`).
+- `mcp` 2.x support (#72): `mcp` 2 renamed `FastMCP` to `MCPServer`; a small
+  compatibility shim (`hyperping.mcp_server._compat`) picks whichever the
+  installed SDK provides, so `mcp` 1.x keeps working. The public API of
+  `create_mcp_server` is unchanged. A `mcp-v1-compat` CI job keeps the 1.x
+  path covered.
+- CI job `lowest-direct` that tests the oldest dependency versions the declared
+  bounds allow, and a release guard (`scripts/check_release_tag.py`) in the
+  publish workflow (see Changed).
+
+### Changed
+
+- Release workflow: publishing now requires that the pushed tag equals
+  `v<version>` from `pyproject.toml` and that the tagged commit is reachable
+  from `main`, and installs with `uv sync --locked`. Trusted publishing (OIDC)
+  and the `pypi`/`testpypi` environments are unchanged.
+- Dependabot now uses the `uv` ecosystem so version bounds and `uv.lock`
+  are updated together, instead of `pip`, which could not see `uv.lock`.
+- Refreshed `uv.lock` (#61, #68): clears advisories on `anyio`, `certifi`,
+  `opentelemetry-api` and in dev tooling; development now runs against `mcp`
+  2.4 and `mypy` 2.5 (#69). `mcp` was briefly capped below 2 (#70) until the
+  server was ported (#72).
+- GitHub Actions pins refreshed by Dependabot (`actions/checkout` 7,
+  `astral-sh/setup-uv` 10, `attest-build-provenance`, `upload-artifact`,
+  `download-artifact`, `gh-action-pypi-publish`).
 
 ## [1.9.0] - 2026-07-14
 

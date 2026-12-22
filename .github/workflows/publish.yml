@@ -13,9 +13,18 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          # Full history so the guard below can check the tag against main.
+          fetch-depth: 0
+      - name: Check tag matches project version and is on main
+        env:
+          TAG: ${{ github.ref_name }}
+        run: python3 scripts/check_release_tag.py --tag "$TAG" --main-ref origin/main
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
         with: { python-version: "3.12" }
-      - run: uv sync --all-extras
+      # --locked fails if uv.lock is out of date with pyproject.toml, so the
+      # release is built and tested against exactly the reviewed lock file.
+      - run: uv sync --locked --all-extras
       - name: Audit runtime dependencies
         # Audit the runtime dependency closure (what users actually install
         # via `pip install hyperping`), not the full venv. The venv contains
@@ -26,8 +35,8 @@ jobs:
         run: |
           uv export --no-dev --no-emit-project --no-hashes \
             --format requirements.txt -o /tmp/runtime-requirements.txt
-          uv run pip-audit -r /tmp/runtime-requirements.txt
-      - run: uv run pytest
+          uv run --locked pip-audit -r /tmp/runtime-requirements.txt
+      - run: uv run --locked pytest
       - run: uv build
 
       # SLSA provenance attestation for supply chain integrity

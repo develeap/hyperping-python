@@ -8,8 +8,10 @@ updates:
     commit-message:
       prefix: "ci"
 
-  # Keep Python dependencies updated (creates PRs for lockfile updates)
-  - package-ecosystem: "pip"
+  # Keep Python dependencies updated. The "uv" ecosystem reads pyproject.toml
+  # and updates uv.lock together with it; the "pip" ecosystem cannot see
+  # uv.lock, so a bumped bound was tested against a stale lock.
+  - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
