@@ -9,6 +9,13 @@
 
 Python SDK for the [Hyperping](https://hyperping.io) uptime monitoring and incident management API.
 
+> **Community SDK, not an official Hyperping product.** This package is
+> maintained by [Develeap](https://develeap.com) and is not affiliated with,
+> endorsed by, or supported by Hyperping.
+> For official tooling and API documentation, see
+> [hyperping.io](https://hyperping.io) and the
+> [Hyperping GitHub organization](https://github.com/hyperping).
+
 ## Installation
 
 Requires **Python 3.11+**.
@@ -18,6 +25,14 @@ pip install hyperping
 # or
 uv add hyperping
 ```
+
+Optional extras:
+
+| Extra | Install | Adds |
+| --- | --- | --- |
+| `cli` | `pip install "hyperping[cli]"` | the `hyperping` command-line tool |
+| `mcp-server` | `pip install "hyperping[mcp-server]"` | an MCP server exposing Hyperping tools to AI clients |
+| `otel` | `pip install "hyperping[otel]"` | OpenTelemetry tracing of SDK calls |
 
 ## Quick Start
 
@@ -258,6 +273,78 @@ client.resume_healthcheck("hc_uuid")
 client.delete_healthcheck("hc_uuid")
 ```
 
+## Streaming Helpers
+
+`AsyncHyperpingClient` can turn polling into async iterators. They run until
+you stop iterating (`break`, cancel the task, or an unrecoverable error).
+
+```python
+from hyperping import AsyncHyperpingClient
+
+async def watch():
+    async with AsyncHyperpingClient(api_key="sk_...") as client:
+        # One Alert per monitor up/down transition. The first poll only
+        # records the baseline, so nothing is yielded for monitors that are
+        # already down when you start.
+        async for alert in client.stream_alerts(poll_interval=30.0):
+            print(f"{alert.monitor_name} went {alert.type.value}")
+
+        # Each new update of one incident, yielded once.
+        async for update in client.stream_incident_updates("inci_uuid"):
+            print(update.text)
+```
+
+`max_errors` (default 3) is how many consecutive failed poll cycles are
+tolerated, with backoff, before the error is raised; `None` means never give
+up. Authentication and rate-limit errors are always raised immediately. The
+`Alert` model is provisional until Hyperping offers a dedicated alerts
+endpoint.
+
+## OpenTelemetry
+
+With the `otel` extra installed, every REST call (sync and async) and every
+MCP client call is wrapped in a span, using whatever tracer provider your
+application configured. Without the extra the instrumentation is a no-op.
+
+```python
+from opentelemetry import trace
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+
+provider = TracerProvider()
+provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
+trace.set_tracer_provider(provider)
+
+from hyperping import HyperpingClient
+
+with HyperpingClient(api_key="sk_...") as client:
+    client.list_monitors()  # emits a "hyperping GET /v1/monitors" span
+```
+
+Spans carry `http.request.method`, `url.full`, `server.address` and
+`hyperping.sdk.version` (MCP calls use `rpc.method` and `rpc.system`), and
+record exceptions on failure.
+
+## Command-Line Interface
+
+`pip install "hyperping[cli]"` installs a `hyperping` command covering
+monitors, incidents, status pages and tenant onboarding. The API key comes
+from `--api-key` or the `HYPERPING_API_KEY` environment variable, and the
+global `--json` flag switches output to JSON for scripting.
+
+```bash
+export HYPERPING_API_KEY=sk_...
+hyperping --help
+hyperping monitor list
+hyperping --json monitor list
+hyperping monitor pause mon_uuid
+hyperping incident list
+hyperping statuspage show sp_uuid
+```
+
+Run `hyperping <group> --help` for the commands of each group. (Before 1.9.0
+the command was called `hyp`; see the changelog.)
+
 ## MCP server
 
 `pip install 'hyperping[mcp-server]'` adds an MCP server that exposes Hyperping to
@@ -304,6 +391,32 @@ python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*
 - **API key handling.** Prefer `HYPERPING_API_KEY` or `--api-key-file PATH`.
   `--api-key` still works but the key is visible to other users in the process
   list, and the server prints a warning.
+
+### Client configuration and embedding
+
+To register it with an MCP client
+that uses the common `mcpServers` configuration format (add `--allow-writes` to `args` only if you want the client to be able to change things):
+
+```json
+{
+  "mcpServers": {
+    "hyperping": {
+      "command": "python",
+      "args": ["-m", "hyperping.mcp_server"],
+      "env": { "HYPERPING_API_KEY": "sk_..." }
+    }
+  }
+}
+```
+
+To embed it in your own program, pass either a sync or an async client:
+
+```python
+from hyperping import create_mcp_server
+
+server = create_mcp_server(api_key="sk_...", tools=["monitors", "incidents"])
+server.run()  # stdio by default; server.run(transport="sse") for SSE
+```
 
 ## Error Handling
 

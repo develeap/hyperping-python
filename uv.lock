@@ -776,16 +776,16 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.0,<3.0" },
     { name = "pydantic", marker = "extra == 'dev'" },
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=9.0.3" },
-    { name = "pytest-cov", marker = "extra == 'dev'" },
-    { name = "respx", marker = "extra == 'dev'", specifier = ">=0.21" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
+    { name = "respx", marker = "extra == 'dev'", specifier = ">=0.22" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.4" },
-    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.12,<1.0" },
-    { name = "typer", marker = "extra == 'dev'", specifier = ">=0.12,<1.0" },
+    { name = "typer", marker = "extra == 'cli'", specifier = ">=0.13,<1.0" },
+    { name = "typer", marker = "extra == 'dev'", specifier = ">=0.13,<1.0" },
 ]
 provides-extras = ["cli", "dev", "mcp-server", "otel"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest-asyncio", specifier = ">=0.23.0" }]
+dev = [{ name = "pytest-asyncio", specifier = ">=1.4" }]
 
 [[package]]
 name = "idna"
