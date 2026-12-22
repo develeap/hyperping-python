@@ -785,7 +785,7 @@ requires-dist = [
 provides-extras = ["cli", "dev", "mcp-server", "otel"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest-asyncio", specifier = ">=1.0" }]
+dev = [{ name = "pytest-asyncio", specifier = ">=1.4" }]
 
 [[package]]
 name = "idna"

@@ -83,7 +83,13 @@ testpaths = ["tests"]
 addopts = "--cov=hyperping --cov-report=term-missing --cov-fail-under=85"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
-filterwarnings = ["error"]
+filterwarnings = [
+    "error",
+    # typer<0.15 (our lowest supported) calls click helpers that click 8.2+ deprecates.
+    # mcp 1.27 (our lowest supported) builds a settings model with an unresolved forward ref.
+    "ignore:Field 'lifespan' has an incomplete definition:UserWarning",
+    "ignore:'click\\.utils\\.[a-z_]+' is deprecated:DeprecationWarning",
+]
 
 [tool.mypy]
 python_version = "3.11"
@@ -106,5 +112,5 @@ select = ["E", "F", "I", "N", "W", "UP"]
 
 [dependency-groups]
 dev = [
-    "pytest-asyncio>=1.0",
+    "pytest-asyncio>=1.4",
 ]

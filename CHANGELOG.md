@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `cli` extra no longer asks for `typer[all]` (#73); it is plain
   `typer>=0.13,<1.0`. `typer` no longer ships an `all` extra and `uv` warned
   about it on every resolve. The lower bounds of `typer` (0.12 to 0.13),
-  `respx` (0.21 to 0.22), `pytest-cov` and `pytest-asyncio` (0.23 to 1.0)
+  `respx` (0.21 to 0.22), `pytest-cov` and `pytest-asyncio` (0.23 to 1.4)
   were raised to the oldest versions the code and test suite actually work
   with; they were previously untested and wrong.
 
