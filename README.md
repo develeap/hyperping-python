@@ -258,6 +258,49 @@ client.resume_healthcheck("hc_uuid")
 client.delete_healthcheck("hc_uuid")
 ```
 
+## MCP server
+
+`pip install 'hyperping[mcp-server]'` adds an MCP server that exposes Hyperping to
+MCP clients (Claude Desktop, IDE agents, ...).
+
+```bash
+export HYPERPING_API_KEY=sk_...
+python -m hyperping.mcp_server                    # read-only (default)
+python -m hyperping.mcp_server --allow-writes     # + create/update/pause/resume/resolve/...
+python -m hyperping.mcp_server --allow-writes --allow-destructive   # + delete_*, remove_subscriber, escalate_outage
+```
+
+### MCP server safety
+
+- **Read-only by default.** Only `list_*`, `get_*`, `search_*` and `is_*` tools are
+  registered until you pass `--allow-writes` (env `HYPERPING_MCP_ALLOW_WRITES=1`).
+  Deletes, subscriber removal and `escalate_outage` also need `--allow-destructive`
+  (env `HYPERPING_MCP_ALLOW_DESTRUCTIVE=1`), which requires `--allow-writes`.
+  `create_mcp_server(allow_writes=..., allow_destructive=...)` has the same
+  switches, both `False` by default. Use `--tools monitors,incidents` to narrow
+  the exposed groups further.
+- **Tool annotations.** Every tool declares `readOnlyHint`, `destructiveHint`,
+  `idempotentHint` and `openWorldHint` so clients can ask for confirmation before
+  risky calls. Keep that confirmation on for write tools.
+- **Secret redaction.** Request header values configured on monitors (often
+  `Authorization` tokens) and any field named like a token, secret, password,
+  cookie, API key or webhook are replaced with `[REDACTED]` before results reach
+  the model. Subscriber emails and similar contact data are not secrets and are
+  returned as is.
+- **Untrusted output.** Monitor names, incident and outage messages, probe logs and
+  other text in tool results are written by third parties and may contain
+  instructions aimed at the model (prompt injection). Do not give an agent that
+  reads untrusted data access to write or destructive tools unless you review each
+  call, and prefer a dedicated, least-privilege API key.
+- **Network transports.** `stdio` is the default. `--transport sse` and
+  `--transport streamable-http` bind to `--host 127.0.0.1 --port 8080`. The server has
+  no authentication of its own, so binding to anything but loopback is refused unless
+  you pass `--allow-remote`; do that only behind an authenticating proxy or on a
+  private network.
+- **API key handling.** Prefer `HYPERPING_API_KEY` or `--api-key-file PATH`.
+  `--api-key` still works but the key is visible to other users in the process
+  list, and the server prints a warning.
+
 ## Error Handling
 
 ```python

@@ -34,7 +34,7 @@ class TestCreateServerFactory:
         ):
             mock_client_cls.return_value = MagicMock()
             mock_mcp_cls.return_value = MagicMock()
-            server = create_mcp_server(api_key="sk_test")
+            server = create_mcp_server(allow_writes=True, allow_destructive=True, api_key="sk_test")
 
         assert isinstance(server, MCPServer)
 
@@ -43,7 +43,12 @@ class TestCreateServerFactory:
         from hyperping.mcp_server import create_mcp_server
         from hyperping.mcp_server._compat import MCPServer
 
-        server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+        )
         assert isinstance(server, MCPServer)
 
     def test_create_server_with_mcp_client(self, mock_client, mock_mcp_client):
@@ -51,7 +56,12 @@ class TestCreateServerFactory:
         from hyperping.mcp_server import create_mcp_server
         from hyperping.mcp_server._compat import MCPServer
 
-        server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+        )
         assert isinstance(server, MCPServer)
 
     def test_create_server_no_credentials_raises(self):
@@ -75,20 +85,31 @@ class TestCreateServerFactory:
         }
         with patch.dict(sys.modules, blocked):
             with pytest.raises(ImportError, match="mcp package"):
-                create_mcp_server(client=mock_client)
+                create_mcp_server(allow_writes=True, allow_destructive=True, client=mock_client)
 
     def test_create_server_custom_name(self, mock_client, mock_mcp_client):
         """create_mcp_server sets server name correctly."""
         from hyperping.mcp_server import create_mcp_server
 
-        server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client, name="my-server")
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+            name="my-server",
+        )
         assert server.name == "my-server"
 
     def test_create_server_default_name(self, mock_client, mock_mcp_client):
         """Default server name is 'hyperping'."""
         from hyperping.mcp_server import create_mcp_server
 
-        server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+        )
         assert server.name == "hyperping"
 
     def test_create_server_invalid_group_raises(self, mock_client, mock_mcp_client):
@@ -96,14 +117,24 @@ class TestCreateServerFactory:
         from hyperping.mcp_server import create_mcp_server
 
         with pytest.raises(ValueError, match="Unknown tool groups"):
-            create_mcp_server(client=mock_client, mcp_client=mock_mcp_client, tools=["bogus"])
+            create_mcp_server(
+                allow_writes=True,
+                allow_destructive=True,
+                client=mock_client,
+                mcp_client=mock_mcp_client,
+                tools=["bogus"],
+            )
 
     def test_create_server_with_tool_filter(self, mock_client, mock_mcp_client):
         """tools=['monitors'] registers exactly the monitor group (10 tools)."""
         from hyperping.mcp_server import create_mcp_server
 
         server = create_mcp_server(
-            client=mock_client, mcp_client=mock_mcp_client, tools=["monitors"]
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+            tools=["monitors"],
         )
         tool_names = {t.name for t in server._tool_manager.list_tools()}
         assert "list_monitors" in tool_names
@@ -114,7 +145,12 @@ class TestCreateServerFactory:
         """Default server registers exactly 62 tools across all groups."""
         from hyperping.mcp_server import create_mcp_server
 
-        server = create_mcp_server(client=mock_client, mcp_client=mock_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+        )
         assert len(server._tool_manager.list_tools()) == 62
 
 
@@ -138,14 +174,21 @@ class TestCreateServerWithAsyncClient:
         from hyperping.mcp_server import create_mcp_server
         from hyperping.mcp_server._compat import MCPServer
 
-        server = create_mcp_server(client=mock_async_client, mcp_client=mock_async_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_async_client,
+            mcp_client=mock_async_mcp_client,
+        )
         assert isinstance(server, MCPServer)
 
     def test_create_server_with_async_client_no_mcp_client(self, mock_async_client):
         """create_mcp_server with only async REST client skips observability."""
         from hyperping.mcp_server import create_mcp_server
 
-        server = create_mcp_server(client=mock_async_client)
+        server = create_mcp_server(
+            allow_writes=True, allow_destructive=True, client=mock_async_client
+        )
         tool_names = {t.name for t in server._tool_manager.list_tools()}
         assert "list_monitors" in tool_names
         assert "get_status_summary" not in tool_names
@@ -157,7 +200,11 @@ class TestCreateServerWithAsyncClient:
         from hyperping.mcp_server import create_mcp_server
 
         server = create_mcp_server(
-            client=mock_async_client, mcp_client=mock_async_mcp_client, tools=["monitors"]
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_async_client,
+            mcp_client=mock_async_mcp_client,
+            tools=["monitors"],
         )
         tool = next(t for t in server._tool_manager.list_tools() if t.name == "list_monitors")
         assert asyncio.iscoroutinefunction(tool.fn)
@@ -169,7 +216,11 @@ class TestCreateServerWithAsyncClient:
         from hyperping.mcp_server import create_mcp_server
 
         server = create_mcp_server(
-            client=mock_client, mcp_client=mock_mcp_client, tools=["monitors"]
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_client,
+            mcp_client=mock_mcp_client,
+            tools=["monitors"],
         )
         tool = next(t for t in server._tool_manager.list_tools() if t.name == "list_monitors")
         assert not asyncio.iscoroutinefunction(tool.fn)
@@ -178,7 +229,12 @@ class TestCreateServerWithAsyncClient:
         """Async client registers the same 62 tools as sync client."""
         from hyperping.mcp_server import create_mcp_server
 
-        server = create_mcp_server(client=mock_async_client, mcp_client=mock_async_mcp_client)
+        server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
+            client=mock_async_client,
+            mcp_client=mock_async_mcp_client,
+        )
         assert len(server._tool_manager.list_tools()) == 62
 
     def test_mixed_async_client_sync_mcp_client(self, mock_async_client, mock_mcp_client):
@@ -188,6 +244,8 @@ class TestCreateServerWithAsyncClient:
         from hyperping.mcp_server import create_mcp_server
 
         server = create_mcp_server(
+            allow_writes=True,
+            allow_destructive=True,
             client=mock_async_client,
             mcp_client=mock_mcp_client,
             tools=["monitors", "observability"],
