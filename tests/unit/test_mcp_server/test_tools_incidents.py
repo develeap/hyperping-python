@@ -24,7 +24,9 @@ def mock_client():
 def server(mock_client):
     from hyperping.mcp_server import create_mcp_server
 
-    return create_mcp_server(client=mock_client, tools=["incidents"])
+    return create_mcp_server(
+        allow_writes=True, allow_destructive=True, client=mock_client, tools=["incidents"]
+    )
 
 
 class TestIncidentTools:
@@ -76,7 +78,9 @@ def mock_async_client():
 def async_server(mock_async_client):
     from hyperping.mcp_server import create_mcp_server
 
-    return create_mcp_server(client=mock_async_client, tools=["incidents"])
+    return create_mcp_server(
+        allow_writes=True, allow_destructive=True, client=mock_async_client, tools=["incidents"]
+    )
 
 
 class TestIncidentToolsAsync:

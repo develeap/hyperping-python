@@ -11,7 +11,14 @@ from typing import Any, Literal
 
 from hyperping._monitor_constants import MONITOR_WRITABLE_FIELDS, VALID_PERIODS
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, unwrap_list, validate_id
+from hyperping._utils import (
+    ensure_list,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import HyperpingNotFoundError
 from hyperping.models import (
@@ -55,7 +62,7 @@ class MonitorsMixin(_ClientProtocol):
         """
         validate_id(monitor_id, "monitor_id")  # H8
         response = self._request("GET", f"{Endpoint.MONITORS}/{monitor_id}")
-        return Monitor.model_validate(expect_dict(response, "get_monitor"))
+        return parse_model(Monitor, response, "get_monitor")
 
     def create_monitor(self, monitor: MonitorCreate) -> Monitor:
         """Create a new monitor.
@@ -72,7 +79,7 @@ class MonitorsMixin(_ClientProtocol):
         """
         payload = monitor.model_dump(exclude_none=True)
         response = self._request("POST", Endpoint.MONITORS, json=payload)
-        return Monitor.model_validate(expect_dict(response, "create_monitor"))
+        return parse_model(Monitor, response, "create_monitor")
 
     def update_monitor(
         self,
@@ -114,7 +121,7 @@ class MonitorsMixin(_ClientProtocol):
         payload.update(update.model_dump(exclude_none=True))
 
         response = self._request("PUT", f"{Endpoint.MONITORS}/{monitor_id}", json=payload)
-        return Monitor.model_validate(expect_dict(response, "update_monitor"))
+        return parse_model(Monitor, response, "update_monitor")
 
     def delete_monitor(self, monitor_id: str) -> None:
         """Delete a monitor.
@@ -177,10 +184,10 @@ class MonitorsMixin(_ClientProtocol):
             "get_all_reports",
         )
         period_info = response.get("period", {})
-        monitors_data = response.get("monitors", [])
+        monitors_data = ensure_list(response.get("monitors"), "monitors")
 
         # Inject the shared period block into each monitor dict before parsing
-        augmented = [{**m, "period": period_info} for m in monitors_data]
+        augmented = [{**m, "period": period_info} for m in monitors_data if isinstance(m, dict)]
         return parse_list(augmented, MonitorReport, "monitor report")
 
     def get_monitor_report(

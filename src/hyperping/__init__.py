@@ -18,6 +18,7 @@ from hyperping._async_client import AsyncHyperpingClient
 from hyperping._async_mcp_client import AsyncHyperpingMcpClient
 from hyperping._incidents_mixin import MAX_STATUSPAGES_PER_INCIDENT
 from hyperping._maintenance_mixin import MAX_STATUSPAGES_PER_MAINTENANCE
+from hyperping._utils import observe_parse_skips
 from hyperping._version import __version__
 from hyperping.client import (
     CircuitBreaker,
@@ -109,6 +110,8 @@ __all__ = [
     "AsyncHyperpingMcpClient",
     "HyperpingClient",
     "HyperpingMcpClient",
+    # Observability
+    "observe_parse_skips",
     # MCP server
     "create_mcp_server",
     # MCP

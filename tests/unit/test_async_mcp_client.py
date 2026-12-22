@@ -433,9 +433,7 @@ async def test_update_monitor_no_kwargs():
     client._transport.call_tool.return_value = _MONITOR_PAYLOAD
     result = await client.update_monitor("mon_abc")
     assert isinstance(result, Monitor)
-    client._transport.call_tool.assert_called_once_with(
-        "update_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("update_monitor", {"uuid": "mon_abc"})
 
 
 @pytest.mark.asyncio
@@ -445,9 +443,7 @@ async def test_pause_monitor():
     result = await client.pause_monitor("mon_abc")
     assert isinstance(result, Monitor)
     assert result.paused is True
-    client._transport.call_tool.assert_called_once_with(
-        "pause_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("pause_monitor", {"uuid": "mon_abc"})
 
 
 @pytest.mark.asyncio
@@ -457,9 +453,7 @@ async def test_resume_monitor():
     result = await client.resume_monitor("mon_abc")
     assert isinstance(result, Monitor)
     assert result.paused is False
-    client._transport.call_tool.assert_called_once_with(
-        "resume_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("resume_monitor", {"uuid": "mon_abc"})
 
 
 @pytest.mark.asyncio
@@ -468,6 +462,4 @@ async def test_delete_monitor():
     client._transport.call_tool.return_value = None
     result = await client.delete_monitor("mon_abc")
     assert result is None
-    client._transport.call_tool.assert_called_once_with(
-        "delete_monitor", {"uuid": "mon_abc"}
-    )
+    client._transport.call_tool.assert_called_once_with("delete_monitor", {"uuid": "mon_abc"})

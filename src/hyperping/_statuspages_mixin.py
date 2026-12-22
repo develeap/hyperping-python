@@ -11,7 +11,14 @@ import re
 from typing import Any
 
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import collect_all_pages, expect_dict, parse_list, unwrap_list, validate_id
+from hyperping._utils import (
+    collect_all_pages,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import HyperpingNotFoundError
 from hyperping.models import (
@@ -70,6 +77,7 @@ class StatusPagesMixin(_ClientProtocol):
                 params or None,
                 StatusPage,
                 "status page",
+                max_pages=self.max_pages,
             )
         except HyperpingNotFoundError:
             logger.debug("Status pages endpoint not available (404)")
@@ -89,7 +97,7 @@ class StatusPagesMixin(_ClientProtocol):
         """
         validate_id(status_page_id, "status_page_id")  # H8
         response = self._request("GET", f"{Endpoint.STATUSPAGES}/{status_page_id}")
-        return StatusPage.model_validate(expect_dict(response, "get_status_page"))
+        return parse_model(StatusPage, response, "get_status_page")
 
     def create_status_page(self, status_page: StatusPageCreate) -> StatusPage:
         """Create a new status page.
@@ -106,7 +114,7 @@ class StatusPagesMixin(_ClientProtocol):
         """
         payload = status_page.model_dump(exclude_none=True, by_alias=True)
         response = self._request("POST", Endpoint.STATUSPAGES, json=payload)
-        return StatusPage.model_validate(expect_dict(response, "create_status_page"))
+        return parse_model(StatusPage, response, "create_status_page")
 
     def update_status_page(
         self,
@@ -133,7 +141,7 @@ class StatusPagesMixin(_ClientProtocol):
             self._request("PUT", f"{Endpoint.STATUSPAGES}/{status_page_id}", json=payload),
             "update_status_page",
         )
-        return StatusPage.model_validate(response)
+        return parse_model(StatusPage, response, "update_status_page")
 
     def delete_status_page(self, status_page_id: str) -> None:
         """Delete a status page.
@@ -192,6 +200,7 @@ class StatusPagesMixin(_ClientProtocol):
             params or None,
             StatusPageSubscriber,
             "subscriber",
+            max_pages=self.max_pages,
         )
 
     def add_subscriber(self, status_page_id: str, email: str) -> StatusPageSubscriber:
@@ -222,7 +231,7 @@ class StatusPagesMixin(_ClientProtocol):
             ),
             "add_subscriber",
         )
-        return StatusPageSubscriber.model_validate(response)
+        return parse_model(StatusPageSubscriber, response, "add_subscriber")
 
     def remove_subscriber(self, status_page_id: str, subscriber_id: str) -> None:
         """Remove a subscriber from a status page.

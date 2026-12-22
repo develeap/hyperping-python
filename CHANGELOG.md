@@ -28,10 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   were raised to the oldest versions the code and test suite actually work
   with; they were previously untested and wrong.
 
-### Changed
-
-- The package description now states that this is an unofficial community SDK.
-
 ### Added
 
 - **Async streaming helpers** on `AsyncHyperpingClient` (#39, #40, #42, #45):
@@ -63,9 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - CI job `lowest-direct` that tests the oldest dependency versions the declared
   bounds allow, and a release guard (`scripts/check_release_tag.py`) in the
   publish workflow (see Changed).
+- `hyperping.observe_parse_skips(callback)` context manager: observe list
+  records skipped because they failed validation (sync and async clients).
 
 ### Changed
 
+- `Monitor.protocol` and `Monitor.http_method` are now typed `Enum | str` on
+  responses so unknown values from the API are kept instead of dropping the
+  monitor.
+- The package description now states that this is an unofficial community SDK.
 - Release workflow: publishing now requires that the pushed tag equals
   `v<version>` from `pyproject.toml` and that the tagged commit is reachable
   from `main`, and installs with `uv sync --locked`. Trusted publishing (OIDC)
@@ -79,6 +81,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions pins refreshed by Dependabot (`actions/checkout` 7,
   `astral-sh/setup-uv` 10, `attest-build-provenance`, `upload-artifact`,
   `download-artifact`, `gh-action-pypi-publish`).
+
+### Fixed
+
+- **Client resilience.** Retries no longer replay non-idempotent requests
+  (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with
+  `retry_non_idempotent=True`. The circuit breaker recovers from HALF_OPEN
+  correctly and counts non-JSON 2xx responses as failures. Unexpected response
+  shapes (including null or non-list list fields) and validation failures raise
+  `HyperpingAPIError` instead of `TypeError`/`ValidationError`. Auto-pagination
+  is capped by the new `max_pages` option (default 1000) and raises
+  `HyperpingAPIError` instead of looping forever.
+- A monitor with an unknown `protocol` / `http_method` or an empty `name` is no
+  longer silently dropped from list results.
 
 ## [1.9.0] - 2026-07-14
 

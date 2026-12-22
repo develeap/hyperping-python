@@ -27,7 +27,11 @@ def server(mock_mcp_client):
 
     mock_client = MagicMock(spec=HyperpingClient)
     return create_mcp_server(
-        client=mock_client, mcp_client=mock_mcp_client, tools=["observability"]
+        allow_writes=True,
+        allow_destructive=True,
+        client=mock_client,
+        mcp_client=mock_mcp_client,
+        tools=["observability"],
     )
 
 
@@ -61,7 +65,9 @@ class TestObservabilityTools:
         from hyperping.mcp_server import create_mcp_server
 
         mock_client = MagicMock(spec=HyperpingClient)
-        server = create_mcp_server(client=mock_client, tools=["observability"])
+        server = create_mcp_server(
+            allow_writes=True, allow_destructive=True, client=mock_client, tools=["observability"]
+        )
         assert len(server._tool_manager.list_tools()) == 0
 
 
@@ -84,7 +90,11 @@ def async_server(mock_async_mcp_client):
 
     mock_client = MagicMock(spec=HyperpingClient)
     return create_mcp_server(
-        client=mock_client, mcp_client=mock_async_mcp_client, tools=["observability"]
+        allow_writes=True,
+        allow_destructive=True,
+        client=mock_client,
+        mcp_client=mock_async_mcp_client,
+        tools=["observability"],
     )
 
 

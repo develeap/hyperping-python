@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from hyperping._async_mcp_client import AsyncHyperpingMcpClient
     from hyperping.client import HyperpingClient
     from hyperping.mcp_client import HyperpingMcpClient
-    from hyperping.mcp_server._compat import MCPServer
+    from hyperping.mcp_server._safety import ToolRegistrar
 
 _VALID_GROUPS: frozenset[str] = frozenset(
     {
@@ -30,7 +30,7 @@ _VALID_GROUPS: frozenset[str] = frozenset(
 
 
 def register_tools(
-    mcp: MCPServer,
+    mcp: ToolRegistrar,
     client: HyperpingClient | AsyncHyperpingClient,
     mcp_client: HyperpingMcpClient | AsyncHyperpingMcpClient | None,
     groups: list[str] | None,
@@ -38,7 +38,7 @@ def register_tools(
     """Register tool groups on *mcp*.
 
     Args:
-        mcp: MCPServer server instance.
+        mcp: Policy-enforcing registrar wrapping the MCP server.
         client: Hyperping REST client used by most tool groups.
         mcp_client: Hyperping MCP client used by the observability group.
             When ``None``, the observability group is silently skipped even

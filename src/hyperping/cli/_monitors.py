@@ -1,4 +1,4 @@
-"""hyp monitor subcommands."""
+"""hyperping monitor subcommands."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from typing import Annotated
 import typer
 
 from hyperping.cli._config import get_client
-from hyperping.cli._output import print_detail, print_error, print_success, print_table
-from hyperping.exceptions import HyperpingAPIError
+from hyperping.cli._errors import handle_api_errors
+from hyperping.cli._output import print_detail, print_success, print_table
 from hyperping.models import Monitor
 
 monitor_app = typer.Typer(name="monitor", help="Manage monitors.")
@@ -21,6 +21,7 @@ def _monitor_status(m: Monitor) -> str:
 
 
 @monitor_app.command("list")
+@handle_api_errors
 def monitor_list(ctx: typer.Context) -> None:
     """List all monitors."""
     api_key: str | None = ctx.obj.get("api_key")
@@ -33,6 +34,7 @@ def monitor_list(ctx: typer.Context) -> None:
 
 
 @monitor_app.command("get")
+@handle_api_errors
 def monitor_get(
     ctx: typer.Context,
     monitor_id: Annotated[str, typer.Argument(help="Monitor UUID")],
@@ -41,11 +43,7 @@ def monitor_get(
     api_key: str | None = ctx.obj.get("api_key")
     json_mode: bool = ctx.obj.get("json", False)
     client = get_client(api_key)
-    try:
-        m = client.get_monitor(monitor_id)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    m = client.get_monitor(monitor_id)
     fields = {
         "uuid": m.uuid,
         "name": m.name,
@@ -59,6 +57,7 @@ def monitor_get(
 
 
 @monitor_app.command("pause")
+@handle_api_errors
 def monitor_pause(
     ctx: typer.Context,
     monitor_id: Annotated[str, typer.Argument(help="Monitor UUID")],
@@ -66,15 +65,12 @@ def monitor_pause(
     """Pause a monitor."""
     api_key: str | None = ctx.obj.get("api_key")
     client = get_client(api_key)
-    try:
-        m = client.pause_monitor(monitor_id)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    m = client.pause_monitor(monitor_id)
     print_success(f"Monitor {m.uuid} paused (status: {_monitor_status(m)})")
 
 
 @monitor_app.command("resume")
+@handle_api_errors
 def monitor_resume(
     ctx: typer.Context,
     monitor_id: Annotated[str, typer.Argument(help="Monitor UUID")],
@@ -82,9 +78,5 @@ def monitor_resume(
     """Resume a paused monitor."""
     api_key: str | None = ctx.obj.get("api_key")
     client = get_client(api_key)
-    try:
-        m = client.resume_monitor(monitor_id)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    m = client.resume_monitor(monitor_id)
     print_success(f"Monitor {m.uuid} resumed (status: {_monitor_status(m)})")

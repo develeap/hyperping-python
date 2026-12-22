@@ -1,4 +1,4 @@
-"""hyp tenant subcommands."""
+"""hyperping tenant subcommands."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from hyperping.cli._config import get_client
+from hyperping.cli._errors import handle_api_errors
 from hyperping.cli._output import print_detail, print_error
 from hyperping.exceptions import HyperpingAPIError
 from hyperping.models import MonitorCreate, StatusPageCreate, StatusPageUpdate
@@ -25,6 +26,7 @@ def _slugify(name: str) -> str:
 
 
 @tenant_app.command("onboard")
+@handle_api_errors
 def tenant_onboard(
     ctx: typer.Context,
     name: Annotated[str, typer.Argument(help="Tenant name")],
@@ -39,11 +41,7 @@ def tenant_onboard(
     client = get_client(api_key)
 
     page_create = StatusPageCreate(name=name, subdomain=_slugify(name))
-    try:
-        page = client.create_status_page(page_create)
-    except HyperpingAPIError as exc:
-        print_error(str(exc))
-        raise typer.Exit(code=1) from exc
+    page = client.create_status_page(page_create)
 
     monitor_uuids: list[str] = []
     for url in monitor_url or []:

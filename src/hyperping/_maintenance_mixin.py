@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, unwrap_list, validate_id
+from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -83,7 +83,7 @@ class MaintenanceMixin(_ClientProtocol):
         """
         validate_id(maintenance_id, "maintenance_id")  # H8
         response = self._request("GET", f"{Endpoint.MAINTENANCE}/{maintenance_id}")
-        return Maintenance.model_validate(expect_dict(response, "get_maintenance"))
+        return parse_model(Maintenance, response, "get_maintenance")
 
     def create_maintenance(self, maintenance: MaintenanceCreate) -> Maintenance:
         """Create a new maintenance window.
@@ -120,7 +120,7 @@ class MaintenanceMixin(_ClientProtocol):
         if "uuid" in response and "name" not in response:
             # Fetch the full maintenance after creation
             return self.get_maintenance(response["uuid"])
-        return Maintenance.model_validate(response)
+        return parse_model(Maintenance, response, "create_maintenance")
 
     def create_maintenance_windows(
         self,
@@ -217,7 +217,7 @@ class MaintenanceMixin(_ClientProtocol):
             self._request("PUT", f"{Endpoint.MAINTENANCE}/{maintenance_id}", json=payload),
             "update_maintenance",
         )
-        return Maintenance.model_validate(response)
+        return parse_model(Maintenance, response, "update_maintenance")
 
     def delete_maintenance(self, maintenance_id: str) -> None:
         """Delete a maintenance window.

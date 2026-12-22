@@ -295,9 +295,7 @@ class HyperpingMcpClient:
         Args:
             monitor_uuid: Monitor UUID.
         """
-        return Monitor.model_validate(
-            self._call("pause_monitor", {"uuid": monitor_uuid})
-        )
+        return Monitor.model_validate(self._call("pause_monitor", {"uuid": monitor_uuid}))
 
     def resume_monitor(self, monitor_uuid: str) -> Monitor:
         """Resume a paused monitor.
@@ -305,9 +303,7 @@ class HyperpingMcpClient:
         Args:
             monitor_uuid: Monitor UUID.
         """
-        return Monitor.model_validate(
-            self._call("resume_monitor", {"uuid": monitor_uuid})
-        )
+        return Monitor.model_validate(self._call("resume_monitor", {"uuid": monitor_uuid}))
 
     def delete_monitor(self, monitor_uuid: str) -> None:
         """Delete a monitor.

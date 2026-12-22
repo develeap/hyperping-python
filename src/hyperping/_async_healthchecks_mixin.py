@@ -11,7 +11,7 @@ import logging
 from typing import Any
 
 from hyperping._protocols import _AsyncClientProtocol
-from hyperping._utils import expect_dict, parse_list, validate_id
+from hyperping._utils import parse_list, parse_model, validate_id
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import HyperpingNotFoundError
 from hyperping.models import Healthcheck, HealthcheckCreate, HealthcheckUpdate
@@ -63,7 +63,7 @@ class AsyncHealthchecksMixin(_AsyncClientProtocol):
         """
         validate_id(healthcheck_id, "healthcheck_id")
         response = await self._request("GET", f"{Endpoint.HEALTHCHECKS}/{healthcheck_id}")
-        return Healthcheck.model_validate(expect_dict(response, "get_healthcheck"))
+        return parse_model(Healthcheck, response, "get_healthcheck")
 
     async def create_healthcheck(self, healthcheck: HealthcheckCreate) -> Healthcheck:
         """Create a new healthcheck.
@@ -80,7 +80,7 @@ class AsyncHealthchecksMixin(_AsyncClientProtocol):
         """
         payload = healthcheck.model_dump(exclude_none=True)
         response = await self._request("POST", Endpoint.HEALTHCHECKS, json=payload)
-        return Healthcheck.model_validate(expect_dict(response, "create_healthcheck"))
+        return parse_model(Healthcheck, response, "create_healthcheck")
 
     async def update_healthcheck(
         self,
@@ -107,7 +107,7 @@ class AsyncHealthchecksMixin(_AsyncClientProtocol):
             f"{Endpoint.HEALTHCHECKS}/{healthcheck_id}",
             json=payload,
         )
-        return Healthcheck.model_validate(expect_dict(response, "update_healthcheck"))
+        return parse_model(Healthcheck, response, "update_healthcheck")
 
     async def delete_healthcheck(self, healthcheck_id: str) -> None:
         """Delete a healthcheck.
@@ -140,7 +140,7 @@ class AsyncHealthchecksMixin(_AsyncClientProtocol):
             "POST",
             f"{Endpoint.HEALTHCHECKS}/{healthcheck_id}/pause",
         )
-        return Healthcheck.model_validate(expect_dict(response, "pause_healthcheck"))
+        return parse_model(Healthcheck, response, "pause_healthcheck")
 
     async def resume_healthcheck(self, healthcheck_id: str) -> Healthcheck:
         """Resume a paused healthcheck.
@@ -160,4 +160,4 @@ class AsyncHealthchecksMixin(_AsyncClientProtocol):
             "POST",
             f"{Endpoint.HEALTHCHECKS}/{healthcheck_id}/resume",
         )
-        return Healthcheck.model_validate(expect_dict(response, "resume_healthcheck"))
+        return parse_model(Healthcheck, response, "resume_healthcheck")

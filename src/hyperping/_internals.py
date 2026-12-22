@@ -10,6 +10,8 @@ import warnings
 from typing import Any
 from urllib.parse import urlsplit
 
+import httpx2 as httpx
+
 from hyperping._version import __version__
 
 # Maximum time to honour a server-requested Retry-After value (5 minutes)
@@ -230,3 +232,38 @@ def sanitize_error_message(message: str) -> str:
     if len(cleaned) > _ERROR_MESSAGE_MAX_LEN:
         cleaned = cleaned[: _ERROR_MESSAGE_MAX_LEN - 3] + "..."
     return cleaned
+
+
+IDEMPOTENT_METHODS = frozenset({"GET", "HEAD", "OPTIONS", "PUT", "DELETE"})
+
+# Transport errors raised before any request bytes reach the server.
+_NOT_SENT_ERRORS = (httpx.ConnectError, httpx.ConnectTimeout, httpx.PoolTimeout)
+
+
+def may_retry(
+    method: str,
+    status_code: int | None,
+    exc: Exception | None,
+    retry_non_idempotent: bool,
+) -> bool:
+    """Decide whether a failed attempt can be repeated without risking a duplicate write.
+
+    Idempotent methods are always safe. For POST/PATCH a retry is only safe when
+    the server provably did not process the request: a connect-phase failure
+    (nothing was sent) or a 429 (rejected before processing). Anything else,
+    such as a 5xx or a read timeout, may have committed server-side.
+
+    Args:
+        method: HTTP method of the request.
+        status_code: Response status that triggered the retry, if any.
+        exc: Transport exception that triggered the retry, if any.
+        retry_non_idempotent: Explicit opt-in to retry every failure.
+
+    Returns:
+        ``True`` when repeating the request is safe (or explicitly allowed).
+    """
+    if retry_non_idempotent or method.upper() in IDEMPOTENT_METHODS:
+        return True
+    if status_code == 429:
+        return True
+    return isinstance(exc, _NOT_SENT_ERRORS)
