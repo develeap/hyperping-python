@@ -451,10 +451,50 @@ except HyperpingAPIError as e:
     print(f"Request ID: {e.request_id}")
 ```
 
+### Create succeeded but read-back failed
+
+`create_incident` and `create_maintenance` (sync and async) get back only a
+`uuid` from the API; the SDK then fetches the full object. If that second request
+fails, the resource **already exists**, so the SDK raises
+`HyperpingCreateUnconfirmedError` instead of the underlying error. It carries
+`.uuid` and `.resource` (`"incident"` or `"maintenance"`), and `__cause__` is the
+failure of the follow-up request. It subclasses `HyperpingAPIError`, so catch it
+before the generic handler. Never create the resource again: look it up by
+`uuid` (`get_incident` / `get_maintenance`) and update or resolve it.
+
+<!-- runnable: create-unconfirmed -->
+```python
+from hyperping import (
+    HyperpingAPIError,
+    HyperpingClient,
+    HyperpingCreateUnconfirmedError,
+    IncidentCreate,
+    IncidentType,
+    LocalizedText,
+)
+
+client = HyperpingClient(api_key="sk_...")
+try:
+    client.create_incident(
+        IncidentCreate(
+            title=LocalizedText(en="API degraded"),
+            text=LocalizedText(en="Investigating"),
+            type=IncidentType.INCIDENT,
+            statuspages=["sp_uuid"],
+        )
+    )
+except HyperpingCreateUnconfirmedError as e:
+    # The incident exists. Track it by uuid; do not create it again.
+    unconfirmed_uuid, unconfirmed_resource = e.uuid, e.resource
+except HyperpingAPIError as e:
+    print(f"Create failed [{e.status_code}]: {e.message}")
+```
+
 ## Retries and Circuit Breaker
 
 The SDK retries automatically on transient errors (5xx, 429) with exponential backoff and jitter. A circuit breaker prevents cascading failures.
 
+<!-- runnable: retry-config -->
 ```python
 from hyperping import HyperpingClient
 from hyperping.client import RetryConfig, CircuitBreakerConfig
@@ -490,6 +530,14 @@ client = HyperpingClient(
 - Set `retry_non_idempotent=True` (default `False`) to retry `POST`/`PATCH` on
   every retryable failure. Only do this if duplicate writes are acceptable.
 
+`HyperpingMcpClient` does not use `RetryConfig`, `retry_non_idempotent` or the
+circuit breaker. Its own loop retries only HTTP 500/502/503/504 responses, twice
+(3 attempts, fixed 1s then 2s wait, no jitter), for every tool call including
+write tools such as `create_monitor`, so a retried write can duplicate. HTTP 429
+and JSON-RPC `-32000` rate limits and transport errors are never retried; see
+[MCP rate limits and connection lifecycle](#mcp-rate-limits-and-connection-lifecycle).
+
+<!-- runnable: retry-non-idempotent -->
 ```python
 from hyperping import HyperpingClient, MonitorCreate
 from hyperping.client import RetryConfig
@@ -509,6 +557,7 @@ still reports another page after that, `HyperpingAPIError` is raised instead of
 silently returning truncated results. `max_pages` must be an integer >= 1.
 Passing `page=` fetches a single page and is not affected.
 
+<!-- runnable: max-pages -->
 ```python
 from hyperping import HyperpingClient
 

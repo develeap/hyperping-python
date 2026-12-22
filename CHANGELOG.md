@@ -82,6 +82,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GitHub Actions pins refreshed by Dependabot (`actions/checkout` 7,
   `astral-sh/setup-uv` 10, `attest-build-provenance`, `upload-artifact`,
   `download-artifact`, `gh-action-pypi-publish`).
+- CI now runs `ruff format --check .` and lints `scripts/` too. The README
+  examples for retries, pagination and `HyperpingCreateUnconfirmedError` are
+  executed by `tests/unit/test_readme_examples.py`; the README documents the
+  MCP client's separate retry rules and the create-then-read-back error.
 
 ### Fixed
 
