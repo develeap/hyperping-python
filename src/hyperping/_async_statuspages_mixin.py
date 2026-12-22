@@ -15,6 +15,7 @@ from hyperping._utils import (
     collect_all_pages_async,
     expect_dict,
     parse_list,
+    parse_model,
     unwrap_list,
     validate_id,
 )
@@ -75,6 +76,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
                 params or None,
                 StatusPage,
                 "status page",
+                max_pages=self.max_pages,
             )
         except HyperpingNotFoundError:
             logger.debug("Status pages endpoint not available (404)")
@@ -94,7 +96,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
         """
         validate_id(status_page_id, "status_page_id")
         response = await self._request("GET", f"{Endpoint.STATUSPAGES}/{status_page_id}")
-        return StatusPage.model_validate(expect_dict(response, "get_status_page"))
+        return parse_model(StatusPage, response, "get_status_page")
 
     async def create_status_page(self, status_page: StatusPageCreate) -> StatusPage:
         """Create a new status page.
@@ -111,7 +113,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
         """
         payload = status_page.model_dump(exclude_none=True, by_alias=True)
         response = await self._request("POST", Endpoint.STATUSPAGES, json=payload)
-        return StatusPage.model_validate(expect_dict(response, "create_status_page"))
+        return parse_model(StatusPage, response, "create_status_page")
 
     async def update_status_page(
         self,
@@ -138,7 +140,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
             await self._request("PUT", f"{Endpoint.STATUSPAGES}/{status_page_id}", json=payload),
             "update_status_page",
         )
-        return StatusPage.model_validate(response)
+        return parse_model(StatusPage, response, "update_status_page")
 
     async def delete_status_page(self, status_page_id: str) -> None:
         """Delete a status page.
@@ -197,6 +199,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
             params or None,
             StatusPageSubscriber,
             "subscriber",
+            max_pages=self.max_pages,
         )
 
     async def add_subscriber(self, status_page_id: str, email: str) -> StatusPageSubscriber:
@@ -227,7 +230,7 @@ class AsyncStatusPagesMixin(_AsyncClientProtocol):
             ),
             "add_subscriber",
         )
-        return StatusPageSubscriber.model_validate(response)
+        return parse_model(StatusPageSubscriber, response, "add_subscriber")
 
     async def remove_subscriber(self, status_page_id: str, subscriber_id: str) -> None:
         """Remove a subscriber from a status page.

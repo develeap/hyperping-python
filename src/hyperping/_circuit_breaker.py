@@ -89,9 +89,10 @@ class CircuitBreaker:
                 return True
             if self._state == CircuitState.OPEN:
                 if self._last_failure_time is not None:
-                    elapsed = time.time() - self._last_failure_time
+                    elapsed = time.monotonic() - self._last_failure_time
                     if elapsed >= self._config.recovery_timeout:
                         self._state = CircuitState.HALF_OPEN
+                        self._half_open_calls = 1  # this call is the first trial
                         logger.info("Circuit breaker: OPEN -> HALF_OPEN (trial call allowed)")
                         return True
                 return False
@@ -115,12 +116,23 @@ class CircuitBreaker:
             self._failure_count = 0
             self._last_failure_time = None
 
+    def release_trial(self) -> None:
+        """Give back a half-open trial slot when a call ended without an outcome.
+
+        Needed when a trial call is aborted (cancellation, unexpected error) so
+        the circuit cannot stay HALF_OPEN with every later call rejected.
+        A no-op outside HALF_OPEN, so it is safe to call after any outcome.
+        """
+        with self._lock:
+            if self._state == CircuitState.HALF_OPEN and self._half_open_calls > 0:
+                self._half_open_calls -= 1
+
     def record_failure(self) -> None:
         """Record a failed call — may open the circuit."""
         with self._lock:
             self._half_open_calls = 0
             self._failure_count += 1
-            self._last_failure_time = time.time()
+            self._last_failure_time = time.monotonic()
             if self._failure_count >= self._config.failure_threshold:
                 if self._state != CircuitState.OPEN:
                     logger.warning(

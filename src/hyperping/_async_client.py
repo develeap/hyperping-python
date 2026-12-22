@@ -38,10 +38,12 @@ from hyperping._circuit_breaker import (
 from hyperping._internals import (
     DEFAULT_USER_AGENT,
     RETRY_AFTER_MAX,
+    may_retry,
     sanitize_for_log,
     validate_base_url,
 )
 from hyperping._otel import get_tracer, record_error, start_request_span
+from hyperping._utils import DEFAULT_MAX_PAGES
 from hyperping.client import _ENDPOINT_BREAKERS_MAX, DEFAULT_RETRY_CONFIG, RetryConfig
 from hyperping.endpoints import API_BASE, Endpoint
 from hyperping.exceptions import (
@@ -89,6 +91,7 @@ class AsyncHyperpingClient(
         per_endpoint_circuit_breaker: bool = False,
         breaker_key_fn: Callable[[str], str] | None = None,
         allow_insecure: bool = False,
+        max_pages: int = DEFAULT_MAX_PAGES,
     ) -> None:
         """Initialize the async Hyperping API client.
 
@@ -111,6 +114,9 @@ class AsyncHyperpingClient(
                 Receives the request path and must return the breaker key.
                 Ignored unless ``per_endpoint_circuit_breaker`` is ``True``.
                 Caller is responsible for keeping the key set bounded.
+            max_pages: Maximum pages fetched by auto-paginating list methods
+                before :class:`HyperpingAPIError` is raised (guards against an
+                API that never stops reporting ``hasNextPage``).
         """
         raw_key = api_key.get_secret_value() if isinstance(api_key, SecretStr) else api_key
         if not raw_key or not raw_key.strip():
@@ -120,6 +126,9 @@ class AsyncHyperpingClient(
             base_url or self.DEFAULT_BASE_URL,
             allow_insecure=allow_insecure,
         )
+        if max_pages < 1:
+            raise ValueError("max_pages must be >= 1")
+        self.max_pages = max_pages
         self.timeout = timeout
         self.retry_config = retry_config or DEFAULT_RETRY_CONFIG
         self._circuit_breaker_config = circuit_breaker_config
@@ -334,11 +343,22 @@ class AsyncHyperpingClient(
                     pass
         return delay + random.uniform(0, delay * 0.25)
 
-    def _should_retry(self, status_code: int, attempt: int) -> bool:
-        """Return True if this status/attempt combination warrants a retry."""
+    def _should_retry(self, method: str, status_code: int, attempt: int) -> bool:
+        """Return True if this method/status/attempt combination warrants a retry.
+
+        Args:
+            method: HTTP method of the request (writes are retried only when safe).
+            status_code: HTTP status code of the current response.
+            attempt: Zero-based attempt index (0 = first attempt).
+
+        Returns:
+            ``True`` when the status is retryable, retries remain and repeating
+            the request cannot duplicate a write.
+        """
         return (
             status_code in self.retry_config.retry_on_status
             and attempt < self.retry_config.max_retries
+            and may_retry(method, status_code, None, self.retry_config.retry_non_idempotent)
         )
 
     async def _execute_single_attempt(
@@ -364,10 +384,20 @@ class AsyncHyperpingClient(
         if response.status_code >= 400:
             return response
 
-        self._breaker_for(path).record_success()
+        breaker = self._breaker_for(path)
         if response.status_code == 204:
+            breaker.record_success()
             return {}
-        return response.json()  # type: ignore[no-any-return]
+        try:
+            body = response.json()
+        except ValueError as exc:
+            # A 2xx that is not JSON (e.g. an HTML gateway page) is an upstream fault.
+            breaker.record_failure()
+            raise HyperpingAPIError(
+                "Invalid JSON in API response", status_code=response.status_code
+            ) from exc
+        breaker.record_success()
+        return body  # type: ignore[no-any-return]
 
     async def _request(
         self,
@@ -394,75 +424,95 @@ class AsyncHyperpingClient(
             breaker = self._breaker_for(path)
             if not breaker.call_allowed():
                 raise HyperpingAPIError(self._circuit_open_message(breaker, path))
+            try:
+                return await self._send_with_retries(method, path, json, params, breaker, span)
+            finally:
+                # An aborted trial call (cancellation, unexpected error) must not
+                # leave the breaker HALF_OPEN with its only slot taken.
+                breaker.release_trial()
 
-            last_exception: Exception | None = None
-            delay = self.retry_config.initial_delay
-            max_attempts = self.retry_config.max_retries + 1
+    async def _send_with_retries(
+        self,
+        method: str,
+        path: str,
+        json: dict[str, Any] | None,
+        params: dict[str, Any] | None,
+        breaker: CircuitBreaker,
+        span: Any,
+    ) -> dict[str, Any] | list[dict[str, Any]]:
+        """Run the retry loop for one admitted request."""
+        last_exception: Exception | None = None
+        delay = self.retry_config.initial_delay
+        max_attempts = self.retry_config.max_retries + 1
 
-            for attempt in range(max_attempts):
-                try:
-                    result = await self._execute_single_attempt(method, path, json, params)
+        for attempt in range(max_attempts):
+            try:
+                result = await self._execute_single_attempt(method, path, json, params)
 
-                    if not isinstance(result, httpx.Response):
-                        return result
+                if not isinstance(result, httpx.Response):
+                    return result
 
-                    response = result
-                    if self._should_retry(response.status_code, attempt):
-                        sleep_time = self._compute_sleep_time(response, delay)
-                        logger.warning(
-                            "Retrying after %.2fs due to %d (attempt %d/%d)",
-                            sleep_time,
-                            response.status_code,
-                            attempt + 1,
-                            max_attempts,
-                        )
-                        await asyncio.sleep(sleep_time)
-                        delay = min(
-                            delay * self.retry_config.backoff_factor,
-                            self.retry_config.max_delay,
-                        )
-                        continue
+                response = result
+                if self._should_retry(method, response.status_code, attempt):
+                    sleep_time = self._compute_sleep_time(response, delay)
+                    logger.warning(
+                        "Retrying after %.2fs due to %d (attempt %d/%d)",
+                        sleep_time,
+                        response.status_code,
+                        attempt + 1,
+                        max_attempts,
+                    )
+                    await asyncio.sleep(sleep_time)
+                    delay = min(
+                        delay * self.retry_config.backoff_factor,
+                        self.retry_config.max_delay,
+                    )
+                    continue
 
-                    if response.status_code >= 500:
-                        breaker.record_failure()
-                    try:
-                        self._handle_response_error(response)
-                    except HyperpingAPIError as exc:
-                        record_error(span, exc)
-                        raise
-
-                except (httpx.TimeoutException, httpx.RequestError) as e:
-                    last_exception = e
-                    if attempt < self.retry_config.max_retries:
-                        label = "timeout" if isinstance(e, httpx.TimeoutException) else str(e)
-                        sleep_time = delay + random.uniform(0, delay * 0.25)
-                        logger.warning(
-                            "Request %s, retrying after %.2fs (attempt %d/%d)",
-                            label,
-                            sleep_time,
-                            attempt + 1,
-                            max_attempts,
-                        )
-                        await asyncio.sleep(sleep_time)
-                        delay = min(
-                            delay * self.retry_config.backoff_factor,
-                            self.retry_config.max_delay,
-                        )
-                        continue
+                # Only server errors trip the breaker; any other response proves
+                # the upstream is reachable (this also closes a HALF_OPEN trial).
+                if response.status_code >= 500:
                     breaker.record_failure()
-                    if isinstance(e, httpx.TimeoutException):
-                        api_exc = HyperpingAPIError(
-                            f"Request timeout after {max_attempts} attempts"
-                        )
-                        record_error(span, api_exc)
-                        raise api_exc from e
-                    api_exc = HyperpingAPIError(f"Request failed: {e}")
+                else:
+                    breaker.record_success()
+                try:
+                    self._handle_response_error(response)
+                except HyperpingAPIError as exc:
+                    record_error(span, exc)
+                    raise
+
+            except (httpx.TimeoutException, httpx.RequestError) as e:
+                last_exception = e
+                if attempt < self.retry_config.max_retries and may_retry(
+                    method, None, e, self.retry_config.retry_non_idempotent
+                ):
+                    label = "timeout" if isinstance(e, httpx.TimeoutException) else str(e)
+                    sleep_time = delay + random.uniform(0, delay * 0.25)
+                    logger.warning(
+                        "Request %s, retrying after %.2fs (attempt %d/%d)",
+                        label,
+                        sleep_time,
+                        attempt + 1,
+                        max_attempts,
+                    )
+                    await asyncio.sleep(sleep_time)
+                    delay = min(
+                        delay * self.retry_config.backoff_factor,
+                        self.retry_config.max_delay,
+                    )
+                    continue
+                breaker.record_failure()
+                if isinstance(e, httpx.TimeoutException):
+                    api_exc = HyperpingAPIError(f"Request timeout after {max_attempts} attempts")
                     record_error(span, api_exc)
                     raise api_exc from e
+                api_exc = HyperpingAPIError(f"Request failed: {e}")
+                record_error(span, api_exc)
+                raise api_exc from e
 
-            raise HyperpingAPIError(  # pragma: no cover
-                "Request failed after all retries"
-            ) from last_exception
+        raise HyperpingAPIError(  # pragma: no cover
+            "Request failed after all retries"
+        ) from last_exception
 
     # ==================== Health Check ====================
 

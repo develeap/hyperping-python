@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, unwrap_list, validate_id
+from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import (
     HyperpingAPIError,
@@ -80,7 +80,7 @@ class IncidentsMixin(_ClientProtocol):
         """
         validate_id(incident_id, "incident_id")  # H8
         response = self._request("GET", f"{Endpoint.INCIDENTS}/{incident_id}")
-        return Incident.model_validate(expect_dict(response, "get_incident"))
+        return parse_model(Incident, response, "get_incident")
 
     def create_incident(self, incident: IncidentCreate) -> Incident:
         """Create a new incident.
@@ -117,7 +117,7 @@ class IncidentsMixin(_ClientProtocol):
         if "uuid" in response and "title" not in response:
             # Fetch the full incident after creation
             return self.get_incident(response["uuid"])
-        return Incident.model_validate(response)
+        return parse_model(Incident, response, "create_incident")
 
     def create_incidents(
         self,
@@ -187,7 +187,7 @@ class IncidentsMixin(_ClientProtocol):
             self._request("PUT", f"{Endpoint.INCIDENTS}/{incident_id}", json=payload),
             "update_incident",
         )
-        return Incident.model_validate(response)
+        return parse_model(Incident, response, "update_incident")
 
     def add_incident_update(
         self,
