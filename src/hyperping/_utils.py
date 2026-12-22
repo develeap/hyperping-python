@@ -96,6 +96,19 @@ def validate_id(value: str, name: str = "id") -> str:
     return value
 
 
+def ensure_list(value: Any, label: str) -> list[Any]:
+    """Return *value* as a list, treating ``None`` as empty.
+
+    Raises:
+        HyperpingAPIError: If *value* is neither ``None`` nor a list.
+    """
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise HyperpingAPIError(f"Expected list for {label}, got {type(value).__name__}")
+    return value
+
+
 def unwrap_list(response: Any, key: str) -> list[Any]:
     """Normalise the three list-response shapes the Hyperping API uses.
 
@@ -110,13 +123,16 @@ def unwrap_list(response: Any, key: str) -> list[Any]:
 
     Returns:
         The list of raw item dicts.
+
+    Raises:
+        HyperpingAPIError: If the selected value is neither a list nor null.
     """
     if isinstance(response, list):
         return response
     if isinstance(response, dict):
         if key in response:
-            return response[key]  # type: ignore[no-any-return]
-        return response.get("data", [])  # type: ignore[no-any-return]
+            return ensure_list(response[key], key)
+        return ensure_list(response.get("data"), "data")
     return []
 
 
@@ -221,7 +237,7 @@ def collect_all_pages(
         params["page"] = current_page
         data = request_fn("GET", endpoint, params=params)
         if isinstance(data, dict):
-            raw: list[Any] = data.get(items_key, [])
+            raw = ensure_list(data.get(items_key), items_key)
             all_items.extend(parse_list(raw, model_cls, label))
             if not raw or not data.get("hasNextPage", False):
                 break
@@ -273,7 +289,7 @@ async def collect_all_pages_async(
         params["page"] = current_page
         data = await request_fn("GET", endpoint, params=params)
         if isinstance(data, dict):
-            raw: list[Any] = data.get(items_key, [])
+            raw = ensure_list(data.get(items_key), items_key)
             all_items.extend(parse_list(raw, model_cls, label))
             if not raw or not data.get("hasNextPage", False):
                 break

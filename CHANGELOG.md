@@ -15,6 +15,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   installed SDK provides, so `mcp` 1.x keeps working. The public API of
   `create_mcp_server` is unchanged.
 
+### Fixed
+
+- **Client resilience.** Retries no longer replay non-idempotent requests
+  (POST/PATCH) on 5xx responses or read timeouts by default; opt back in with
+  `retry_non_idempotent=True`. The circuit breaker recovers from HALF_OPEN
+  correctly and counts non-JSON 2xx responses as failures. Unexpected response
+  shapes (including null or non-list list fields) and validation failures raise
+  `HyperpingAPIError` instead of `TypeError`/`ValidationError`. Auto-pagination
+  is capped by the new `max_pages` option (default 1000) and raises
+  `HyperpingAPIError` instead of looping forever.
+
 ### Changed
 
 - Refreshed `uv.lock` (clears advisories on `opentelemetry-api` and in dev

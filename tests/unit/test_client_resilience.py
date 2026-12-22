@@ -276,6 +276,85 @@ class TestErrorWrapping:
         await _close(c)
 
 
+class TestListShapeGuard:
+    @respx.mock
+    @pytest.mark.parametrize("bad", [3, "oops", {"a": 1}])
+    async def test_non_list_raises_sdk_error(self, flavour, bad):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, json={"monitors": bad})
+        )
+        c = make()
+        with pytest.raises(HyperpingAPIError):
+            await call(c, "list_monitors")
+        await _close(c)
+
+    @respx.mock
+    async def test_null_monitors_is_empty(self, flavour):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.MONITORS}").mock(
+            return_value=httpx.Response(200, json={"monitors": None})
+        )
+        c = make()
+        assert await call(c, "list_monitors") == []
+        await _close(c)
+
+    @respx.mock
+    async def test_paginated_null_items_stops(self, flavour):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.OUTAGES}").mock(
+            return_value=httpx.Response(200, json={"outages": None, "hasNextPage": True})
+        )
+        c = make()
+        assert await call(c, "list_outages") == []
+        await _close(c)
+
+    @respx.mock
+    async def test_paginated_non_list_raises(self, flavour):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.OUTAGES}").mock(
+            return_value=httpx.Response(200, json={"outages": 3, "hasNextPage": True})
+        )
+        c = make()
+        with pytest.raises(HyperpingAPIError):
+            await call(c, "list_outages")
+        await _close(c)
+
+    @respx.mock
+    @pytest.mark.parametrize("bad", ["oops", {"a": 1}, 3])
+    async def test_reports_non_list_monitors_raises(self, flavour, bad):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.REPORTS}").mock(
+            return_value=httpx.Response(200, json={"period": {}, "monitors": bad})
+        )
+        c = make()
+        with pytest.raises(HyperpingAPIError):
+            await call(c, "get_all_reports")
+        with pytest.raises(HyperpingAPIError):
+            await call(c, "get_monitor_report", "abc")
+        await _close(c)
+
+    @respx.mock
+    async def test_reports_non_dict_items_skipped(self, flavour):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.REPORTS}").mock(
+            return_value=httpx.Response(200, json={"period": {}, "monitors": ["x", 1, None]})
+        )
+        c = make()
+        assert await call(c, "get_all_reports") == []
+        await _close(c)
+
+    @respx.mock
+    async def test_reports_null_monitors_is_empty(self, flavour):
+        make, call = flavour
+        respx.get(f"{API_BASE}{Endpoint.REPORTS}").mock(
+            return_value=httpx.Response(200, json={"period": {}, "monitors": None})
+        )
+        c = make()
+        assert await call(c, "get_all_reports") == []
+        await _close(c)
+
+
 # ==================== M2: pagination cap ====================
 
 
@@ -319,3 +398,10 @@ class TestPaginationCap:
     def test_max_pages_must_be_positive(self):
         with pytest.raises(ValueError):
             _sync(max_pages=0)
+
+    @pytest.mark.parametrize("bad", [None, "5", 2.5, True])
+    def test_max_pages_must_be_int(self, bad):
+        with pytest.raises(ValueError):
+            _sync(max_pages=bad)
+        with pytest.raises(ValueError):
+            _async(max_pages=bad)

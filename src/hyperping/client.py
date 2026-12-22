@@ -162,8 +162,8 @@ class HyperpingClient(
             base_url or self.DEFAULT_BASE_URL,
             allow_insecure=allow_insecure,
         )
-        if max_pages < 1:
-            raise ValueError("max_pages must be >= 1")
+        if not isinstance(max_pages, int) or isinstance(max_pages, bool) or max_pages < 1:
+            raise ValueError("max_pages must be an integer >= 1")
         self.max_pages = max_pages
         self.timeout = timeout
         self.retry_config = retry_config or DEFAULT_RETRY_CONFIG

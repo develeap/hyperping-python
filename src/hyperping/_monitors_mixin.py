@@ -11,7 +11,14 @@ from typing import Any, Literal
 
 from hyperping._monitor_constants import MONITOR_WRITABLE_FIELDS, VALID_PERIODS
 from hyperping._protocols import _ClientProtocol
-from hyperping._utils import expect_dict, parse_list, parse_model, unwrap_list, validate_id
+from hyperping._utils import (
+    ensure_list,
+    expect_dict,
+    parse_list,
+    parse_model,
+    unwrap_list,
+    validate_id,
+)
 from hyperping.endpoints import Endpoint
 from hyperping.exceptions import HyperpingNotFoundError
 from hyperping.models import (
@@ -177,10 +184,10 @@ class MonitorsMixin(_ClientProtocol):
             "get_all_reports",
         )
         period_info = response.get("period", {})
-        monitors_data = response.get("monitors", [])
+        monitors_data = ensure_list(response.get("monitors"), "monitors")
 
         # Inject the shared period block into each monitor dict before parsing
-        augmented = [{**m, "period": period_info} for m in monitors_data]
+        augmented = [{**m, "period": period_info} for m in monitors_data if isinstance(m, dict)]
         return parse_list(augmented, MonitorReport, "monitor report")
 
     def get_monitor_report(
