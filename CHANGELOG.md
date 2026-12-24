@@ -65,6 +65,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   clients. It can also be started with `python -m hyperping.mcp_server`
   (`--api-key` or `HYPERPING_API_KEY`, `--transport stdio|sse`, `--port`,
   `--tools`, `--name`).
+- **MCP server safety** (#75): the server is **read-only by default** (33
+  tools). `--allow-writes` (env `HYPERPING_MCP_ALLOW_WRITES`) adds the write
+  tools and `--allow-destructive` (env `HYPERPING_MCP_ALLOW_DESTRUCTIVE`,
+  requires `--allow-writes`) adds deletes, `remove_subscriber` and
+  `escalate_outage`; `create_mcp_server(allow_writes=..., allow_destructive=...)`
+  mirrors the flags. Every tool carries MCP annotations (`readOnlyHint`,
+  `destructiveHint`, `idempotentHint`, `openWorldHint`). Results are redacted
+  (monitor request header values, token/secret/password/API-key style keys).
+  `--host` (default `127.0.0.1`) and `--port` now apply to `sse` and the newly
+  supported `streamable-http` transport; non-loopback hosts need
+  `--allow-remote` (env `HYPERPING_MCP_ALLOW_REMOTE`). `--api-key-file` added;
+  `--api-key` warns that it is visible in process listings.
+- Python 3.14 and 3.15 are tested in CI and listed in the classifiers (#77).
 - `mcp` 2.x support (#72): `mcp` 2 renamed `FastMCP` to `MCPServer`; a small
   compatibility shim (`hyperping.mcp_server._compat`) picks whichever the
   installed SDK provides, so `mcp` 1.x keeps working. The public API of
@@ -83,6 +96,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   responses so unknown values from the API are kept instead of dropping the
   monitor.
 - The package description now states that this is an unofficial community SDK.
+- CLI (#77): every command reports SDK errors as a message with exit code 1
+  (`monitor list` and `incident list` used to show a traceback); an invalid
+  `incident create --type` is a usage error (exit 2); `hyperping --version`
+  prints `hyperping <version>` (was `hyp <version>`). The package version is
+  single-sourced from `src/hyperping/_version.py`.
 - Release workflow: publishing now requires that the pushed tag equals
   `v<version>` from `pyproject.toml` and that the tagged commit is reachable
   from `main`, and installs with `uv sync --locked`. Trusted publishing (OIDC)
@@ -119,6 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `HyperpingAPIError` instead of looping forever.
 - A monitor with an unknown `protocol` / `http_method` or an empty `name` is no
   longer silently dropped from list results.
+- `hyperping` without the `cli` extra prints `pip install 'hyperping[cli]'` and
+  exits 1 instead of a `ModuleNotFoundError` traceback (#77).
 
 ## [1.9.0] - 2026-07-14
 
